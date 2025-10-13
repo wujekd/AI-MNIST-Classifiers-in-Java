@@ -81,9 +81,9 @@ public class MLP implements Classifier {
     @Override
     public void fit(Dataset trainingSet) {
         // Set default hyperparameters if not already set
-        this.lr = 1.0;
+        this.lr = 2;
         int batch_size = 8;
-        int epochs = 25;
+        int epochs = 250;
         
         // Get features from dataset
         double[][] X = trainingSet.data;
@@ -103,12 +103,14 @@ public class MLP implements Classifier {
             layer_sizes[L + 1] = 10;            // output layer (10 digits)
             
 
-            h = new double[L + 2][][];  // Create array of layers
-            for (int i = 0; i < L + 2; i++) {
-                // For input layer, include bias dimension
-                int layerWidth = (i == 0) ? layer_sizes[i] : layer_sizes[i] - 1;
-                h[i] = new double[n_samples][layerWidth];
-            }
+//            h = new double[L + 2][][];  // Create array of layers
+//            for (int i = 0; i < L + 2; i++) {
+//                // For input layer, include bias dimension
+//                int layerWidth = (i == 0) ? layer_sizes[i] : layer_sizes[i] - 1;
+//                h[i] = new double[n_samples][layer_sizes[i]];
+//            }
+            
+            h = new double[L + 2][][];
             
             
             // Initialize weights
@@ -133,6 +135,8 @@ public class MLP implements Classifier {
                     System.arraycopy(this.X[idx], 0, batch_x[i], 0, X[0].length);
                     System.arraycopy(this.Y[idx], 0, batch_y[i], 0, 10);
                 }
+             // Initialize layers for this batch size
+                initLayers(batch_size);
                 
                 // Forward pass
                 feedForward(batch_x);
@@ -186,6 +190,7 @@ public class MLP implements Classifier {
                 System.arraycopy(X[idx], 0, batch_x[i], 0, X[0].length);
             }
             
+            initLayers(current_batch_size);
             // Forward pass
             feedForward(batch_x);
             
@@ -216,6 +221,12 @@ public class MLP implements Classifier {
         
         // Use predictAll and return first result
         return predictAll(batch)[0];
+    }
+    
+    private void initLayers(int batch_size) {
+        for (int i = 0; i < L + 2; i++) {
+            h[i] = new double[batch_size][layer_sizes[i]];
+        }
     }
 	
     private void initWeights() {
@@ -425,7 +436,7 @@ public class MLP implements Classifier {
         double[][] delta = new double[batch_y.length][batch_y[0].length];
         for (int i = 0; i < batch_y.length; i++) {
             for (int j = 0; j < batch_y[0].length; j++) {
-                delta[i][j] = h[L+1][i][j] - batch_y[i][j];
+            	delta[i][j] = (h[L+1][i][j] - batch_y[i][j]) * sigmoidPrime(h[L+1][i][j]);
             }
         }
         
@@ -479,6 +490,4 @@ public class MLP implements Classifier {
             }
         }
     }
-    
-    
 }
