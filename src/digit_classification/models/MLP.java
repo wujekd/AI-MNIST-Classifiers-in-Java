@@ -1,7 +1,6 @@
 package digit_classification.models;
 
 import java.util.ArrayList;
-import java.util.List;
 
 import digit_classification.Classifier;
 import digit_classification.data.Dataset;
@@ -17,17 +16,20 @@ public class MLP implements Classifier {
     private int n_samples;         // Number of training samples
     private int[] layer_sizes;     // Array storing size of each layer
     private double lr;
-    private List<double[][]> weights;  // List of weight matrices between layers
+    private int batchSize;
+    private int epochs;
+    private ArrayList<double[][]> weights;  // List of weight matrices between layers
     private double[][] out;           // Network output
     private double[][][] h;          // Activations for each layer
+    
     // Lists to store metrics
-    private List<Double> train_loss;
-    private List<Double> train_acc;
-    private List<Double> val_loss;
-    private List<Double> val_acc;
-    private List<Double> train_time;
-    private List<Double> tot_time;
-    private List<List<Double>> metrics;
+    private ArrayList<Double> train_loss;
+    private ArrayList<Double> train_acc;
+    private ArrayList<Double> val_loss;
+    private ArrayList<Double> val_acc;
+    private ArrayList<Double> train_time;
+    private ArrayList<Double> tot_time;
+    private ArrayList<ArrayList<Double>> metrics;
     
     /**
      * Constructor for MLP (Multi-Layer Perceptron)
@@ -39,9 +41,16 @@ public class MLP implements Classifier {
      * @param N_l Neurons per hidden layer (default 128)
      */
     public MLP(int L, int N_l) {
+        this(L, N_l, 1.0, 20, 200);
+    }
+
+    public MLP(int L, int N_l, double learningRate, int batchSize, int epochs) {
         // Store network architecture parameters
         this.L = L;
         this.N_l = N_l;
+        this.lr = learningRate;
+        this.batchSize = batchSize;
+        this.epochs = epochs;
         
         // Initialize metric lists
         train_loss = new ArrayList<>();
@@ -81,13 +90,10 @@ public class MLP implements Classifier {
     @Override
     public void fit(Dataset trainingSet) {
         // Set default hyperparameters if not already set
-        this.lr = 2;
-        int batch_size = 8;
-        int epochs = 250;
-        
+        int batch_size = batchSize;
+        int epochs = this.epochs;
         // Get features from dataset
         double[][] X = trainingSet.data;
-        
         // Initialize network if not already done
         if (this.weights == null) {
             this.n_samples = X.length;
@@ -101,18 +107,7 @@ public class MLP implements Classifier {
                 layer_sizes[i] = N_l;           // hidden layers
             }
             layer_sizes[L + 1] = 10;            // output layer (10 digits)
-            
-
-//            h = new double[L + 2][][];  // Create array of layers
-//            for (int i = 0; i < L + 2; i++) {
-//                // For input layer, include bias dimension
-//                int layerWidth = (i == 0) ? layer_sizes[i] : layer_sizes[i] - 1;
-//                h[i] = new double[n_samples][layer_sizes[i]];
-//            }
-            
             h = new double[L + 2][][];
-            
-            
             // Initialize weights
             initWeights();
         }
@@ -123,7 +118,6 @@ public class MLP implements Classifier {
             // Initialize metrics for this epoch
             double train_loss = 0;
             double train_acc = 0;
-            
             // Create batches
             int n_batches = n_samples / batch_size;
             for (int b = 0; b < n_batches; b++) {
@@ -148,7 +142,6 @@ public class MLP implements Classifier {
                 // Backward pass
                 backProp(batch_y);
             }
-            
             // Average metrics
             train_loss /= n_batches;
             train_acc /= n_batches;
@@ -251,9 +244,7 @@ public class MLP implements Classifier {
             System.out.println("Initialized weights " + i + ": " + currentLayerSize + " x " + nextLayerSize);
         }
     }
-	
-	
-    @SuppressWarnings("unused")
+
 	private double[][] addBiasColumn(double[][] X) {
         // Create new array with one extra column
         double[][] withBias = new double[X.length][X[0].length + 1];
@@ -269,8 +260,7 @@ public class MLP implements Classifier {
         }
         return withBias;
     }
-    
-    @SuppressWarnings("unused")
+
 	private double[][] oneHotEncode(int[] labels) {
         // Create matrix with rows = number of samples, columns = number of classes (10 for digits 0-9)
         double[][] encoded = new double[labels.length][10];
@@ -290,7 +280,7 @@ public class MLP implements Classifier {
         return 1.0 / (1.0 + Math.exp(-x));
     }
     
-    @SuppressWarnings("unused")
+
 	private double[][] sigmoid(double[][] x) {
         double[][] result = new double[x.length][x[0].length];
         for (int i = 0; i < x.length; i++) {
@@ -301,7 +291,7 @@ public class MLP implements Classifier {
         return result;
     }
 
-    @SuppressWarnings("unused")
+
 	private double[][] softmax(double[][] x) {
         double[][] result = new double[x.length][x[0].length];
         
@@ -327,7 +317,7 @@ public class MLP implements Classifier {
         return result;
     }
 
-    @SuppressWarnings("unused")
+
 	private double loss(double[][] y_pred, double[][] y) {
         double sum = 0.0;
         for (int i = 0; i < y.length; i++) {
@@ -341,7 +331,7 @@ public class MLP implements Classifier {
         return sum / y.length;  // Average loss per sample
     }
 
-    @SuppressWarnings("unused")
+
 	private double accuracy(double[][] y_pred, double[][] y) {
         int correct = 0;
         for (int i = 0; i < y.length; i++) {
@@ -357,13 +347,13 @@ public class MLP implements Classifier {
         return (double) correct / y.length;
     }
     
-    @SuppressWarnings("unused")
+
 	private double sigmoidPrime(double x) {
         double sx = sigmoid(x);
         return sx * (1.0 - sx);
     }
     
-    @SuppressWarnings("unused")
+
 	private double[][] sigmoidPrime(double[][] h) {
         double[][] result = new double[h.length][h[0].length];
         for (int i = 0; i < h.length; i++) {
@@ -376,7 +366,6 @@ public class MLP implements Classifier {
     
  // Converts network output probabilities to one-hot encoded format
     // Each row is an output for a single same
-    @SuppressWarnings("unused")
 	private double[][] toCategorical(double[][] x) {
         double[][] categorical = new double[x.length][x[0].length];
         for (int i = 0; i < x.length; i++) {
@@ -395,8 +384,8 @@ public class MLP implements Classifier {
         return categorical;
     }
 
+	
     // Forward pass through the network
-    @SuppressWarnings("unused")
 	private void feedForward(double[][] batch) {
         // Store input as first layer activation
         h[0] = batch;
@@ -424,13 +413,14 @@ public class MLP implements Classifier {
                 // Output layer uses softmax
                 current = softmax(result);
             }
-            h[i + 1] = current;
+            h[i + 1] = current; // saving the activation function result to reuse during backprop
         }
         
         // Store final output
         out = h[h.length - 1];
     }
     
+	
     private void backProp(double[][] batch_y) {
         // Start with output layer error (output - target)
         double[][] delta = new double[batch_y.length][batch_y[0].length];
@@ -439,7 +429,6 @@ public class MLP implements Classifier {
             	delta[i][j] = (h[L+1][i][j] - batch_y[i][j]) * sigmoidPrime(h[L+1][i][j]);
             }
         }
-        
         // Propagate error backwards through the network
         for (int layer = L; layer >= 0; layer--) {
             // Get weight matrix for this layer
@@ -461,14 +450,12 @@ public class MLP implements Classifier {
                     weightGradients[i][j] = grad / batch_y.length;
                 }
             }
-            
             // Update weights
             for (int i = 0; i < wRows; i++) {
                 for (int j = 0; j < wCols; j++) {
                     w[i][j] -= lr * weightGradients[i][j];
                 }
             }
-            
             // Propagate error to previous layer (if not at input)
             if (layer > 0) {
                 int prevSize = h[layer-1][0].length;
