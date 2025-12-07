@@ -1,10 +1,9 @@
 package digit_classification.data;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Scanner;
-import java.io.File;
 
 public class DataLoader {
 	private Dataset trainingDataset;
@@ -20,8 +19,8 @@ public class DataLoader {
 	private Dataset loadDataset(String path) {
 		try (Scanner scanner = new Scanner(new File(path))){
 			
-			List<double[]> dataList = new ArrayList<>();
-			List<Integer> indexesList = new ArrayList<>();
+			ArrayList<double[]> dataList = new ArrayList<>();
+			ArrayList<Integer> indexesList = new ArrayList<>();
 			while (scanner.hasNextLine()) {
 				String line = scanner.nextLine();
 				String[] parts = line.split(",");

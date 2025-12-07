@@ -5,476 +5,470 @@ import java.util.ArrayList;
 import digit_classification.Classifier;
 import digit_classification.data.Dataset;
 
+/**
+ * A fully connected neural network with sigmoid hidden units and a softmax output.
+ */
 public class MLP implements Classifier {
-	// Instance variables
-    private double[][] X;           // Training features with bias
-    private double[][] Y;           // Training labels (one-hot encoded)
-    private double[][] X_val;       // Validation features with bias
-    private double[][] Y_val;       // Validation labels (one-hot encoded)
-    private int L;                  // Number of hidden layers
-    private int N_l;               // Neurons per hidden layer
-    private int n_samples;         // Number of training samples
-    private int[] layer_sizes;     // Array storing size of each layer
-    private double lr;
-    private int batchSize;
-    private int epochs;
-    private ArrayList<double[][]> weights;  // List of weight matrices between layers
-    private double[][] out;           // Network output
-    private double[][][] h;          // Activations for each layer
-    
-    // Lists to store metrics
-    private ArrayList<Double> train_loss;
-    private ArrayList<Double> train_acc;
-    private ArrayList<Double> val_loss;
-    private ArrayList<Double> val_acc;
-    private ArrayList<Double> train_time;
-    private ArrayList<Double> tot_time;
-    private ArrayList<ArrayList<Double>> metrics;
-    
-    /**
-     * Constructor for MLP (Multi-Layer Perceptron)
-     * @param X Training features
-     * @param Y Training labels
-     * @param X_val Validation features
-     * @param Y_val Validation labels
-     * @param L Number of hidden layers (default 1)
-     * @param N_l Neurons per hidden layer (default 128)
-     */
-    public MLP(int L, int N_l) {
-        this(L, N_l, 1.0, 20, 200);
-    }
+	// Training / validation data that already contains the bias column.
+	private double[][] trainingFeaturesWithBias;
+	private double[][] trainingLabelsOneHot;
+	private double[][] validationFeaturesWithBias;
+	private double[][] validationLabelsOneHot;
 
-    public MLP(int L, int N_l, double learningRate, int batchSize, int epochs) {
-        // Store network architecture parameters
-        this.L = L;
-        this.N_l = N_l;
-        this.lr = learningRate;
-        this.batchSize = batchSize;
-        this.epochs = epochs;
-        
-        // Initialize metric lists
-        train_loss = new ArrayList<>();
-        train_acc = new ArrayList<>();
-        val_loss = new ArrayList<>();
-        val_acc = new ArrayList<>();
-        train_time = new ArrayList<>();
-        tot_time = new ArrayList<>();
-        
-        // Group metrics
-        metrics = new ArrayList<>();
-        metrics.add(train_loss);
-        metrics.add(train_acc);
-        metrics.add(val_loss);
-        metrics.add(val_acc);
-        metrics.add(train_time);
-        metrics.add(tot_time);
+	// Architecture and optimization hyperparameters.
+	private int hiddenLayerCount;
+	private int neuronsPerHiddenLayer;
+	private int trainingSampleCount;
+	private int[] layerSizes;
+	private double learningRate;
+	private int trainingBatchSize;
+	private int epochCount;
 
-        // Initialize metric lists
-        train_loss = new ArrayList<>();
-        train_acc = new ArrayList<>();
-        val_loss = new ArrayList<>();
-        val_acc = new ArrayList<>();
-        train_time = new ArrayList<>();
-        tot_time = new ArrayList<>();
-        
-        // Group metrics
-        metrics = new ArrayList<>();
-        metrics.add(train_loss);
-        metrics.add(train_acc);
-        metrics.add(val_loss);
-        metrics.add(val_acc);
-        metrics.add(train_time);
-        metrics.add(tot_time);
-    }
+	// Learned parameters and cached activations.
+	private ArrayList<double[][]> weightMatrices;
+	private double[][] networkOutput;
+	private double[][][] layerActivations;
 
-    @Override
-    public void fit(Dataset trainingSet) {
-        // Set default hyperparameters if not already set
-        int batch_size = batchSize;
-        int epochs = this.epochs;
-        // Get features from dataset
-        double[][] X = trainingSet.data;
-        // Initialize network if not already done
-        if (this.weights == null) {
-            this.n_samples = X.length;
-            this.X = addBiasColumn(X);
-            this.Y = oneHotEncode(trainingSet.labels);
-            
-            // Initialize layer sizes
-            this.layer_sizes = new int[L + 2];  // input + L hidden + output
-            layer_sizes[0] = this.X[0].length;  // input size (features + bias)
-            for (int i = 1; i <= L; i++) {
-                layer_sizes[i] = N_l;           // hidden layers
-            }
-            layer_sizes[L + 1] = 10;            // output layer (10 digits)
-            h = new double[L + 2][][];
-            // Initialize weights
-            initWeights();
-        }
-        
-        for (int epoch = 0; epoch < epochs; epoch++) {
-            long start = System.currentTimeMillis();
-            
-            // Initialize metrics for this epoch
-            double train_loss = 0;
-            double train_acc = 0;
-            // Create batches
-            int n_batches = n_samples / batch_size;
-            for (int b = 0; b < n_batches; b++) {
-                // Get batch data
-                double[][] batch_x = new double[batch_size][X[0].length];
-                double[][] batch_y = new double[batch_size][10];
-                for (int i = 0; i < batch_size; i++) {
-                    int idx = b * batch_size + i;
-                    System.arraycopy(this.X[idx], 0, batch_x[i], 0, X[0].length);
-                    System.arraycopy(this.Y[idx], 0, batch_y[i], 0, 10);
-                }
-             // Initialize layers for this batch size
-                initLayers(batch_size);
-                
-                // Forward pass
-                feedForward(batch_x);
-                
-                // Calculate metrics
-                train_loss += loss(h[L+1], batch_y);
-                train_acc += accuracy(toCategorical(h[L+1]), batch_y);
-                
-                // Backward pass
-                backProp(batch_y);
-            }
-            // Average metrics
-            train_loss /= n_batches;
-            train_acc /= n_batches;
-            
-            // Store metrics
-            this.train_loss.add(train_loss);
-            this.train_acc.add(train_acc);
-            
-            // Calculate training time
-            double train_time = (System.currentTimeMillis() - start) / 1000.0;
-            this.train_time.add(train_time);
-            
-            // Print progress
-            System.out.printf("Epoch %d: loss = %.3f | acc = %.3f | train_time = %.3f%n",
-                            epoch + 1, train_loss, train_acc, train_time);
-        }
-    }
-    
-    @Override
-    public int[] predictAll(double[][] data) {
-        // Add bias term to input
-        double[][] X = addBiasColumn(data);
-        
-        // Initialize results array
-        int[] predictions = new int[data.length];
-        
-        // Process in batches to match network structure
-        int batch_size = 32;  // Can be different from training batch size
-        int n_batches = (int) Math.ceil(data.length / (double)batch_size);
-        
-        for (int b = 0; b < n_batches; b++) {
-            // Calculate actual batch size (last batch might be smaller)
-            int current_batch_size = Math.min(batch_size, data.length - b * batch_size);
-            
-            // Prepare batch
-            double[][] batch_x = new double[current_batch_size][X[0].length];
-            for (int i = 0; i < current_batch_size; i++) {
-                int idx = b * batch_size + i;
-                System.arraycopy(X[idx], 0, batch_x[i], 0, X[0].length);
-            }
-            
-            initLayers(current_batch_size);
-            // Forward pass
-            feedForward(batch_x);
-            
-            // Get predictions for this batch
-            double[][] batch_output = h[L+1];  // Output layer activations
-            for (int i = 0; i < current_batch_size; i++) {
-                int idx = b * batch_size + i;
-                // Find index of maximum probability
-                int maxIndex = 0;
-                double maxValue = batch_output[i][0];
-                for (int j = 1; j < batch_output[i].length; j++) {
-                    if (batch_output[i][j] > maxValue) {
-                        maxValue = batch_output[i][j];
-                        maxIndex = j;
-                    }
-                }
-                predictions[idx] = maxIndex;
-            }
-        }
-        return predictions;
-    }
+	// Metric tracking for future analysis.
+	private ArrayList<Double> epochTrainingLossHistory;
+	private ArrayList<Double> epochTrainingAccuracyHistory;
+	private ArrayList<Double> epochValidationLossHistory;
+	private ArrayList<Double> epochValidationAccuracyHistory;
+	private ArrayList<Double> epochTrainingTimeSeconds;
+	private ArrayList<Double> totalRunTimeSeconds;
+	private ArrayList<ArrayList<Double>> metricGroups;
 
-    @Override
-    public int predictOne(double[] sample) {
-        // Create a batch of size 1
-        double[][] batch = new double[1][];
-        batch[0] = sample;
-        
-        // Use predictAll and return first result
-        return predictAll(batch)[0];
-    }
-    
-    private void initLayers(int batch_size) {
-        for (int i = 0; i < L + 2; i++) {
-            h[i] = new double[batch_size][layer_sizes[i]];
-        }
-    }
-	
-    private void initWeights() {
-        weights = new ArrayList<>();
-        
-        // Initialize weights for each layer using Xavier/Glorot initialization
-        for (int i = 0; i < layer_sizes.length - 1; i++) {
-            int currentLayerSize = layer_sizes[i];
-            int nextLayerSize = layer_sizes[i + 1];
-            
-            // Xavier initialization range: [-sqrt(6)/sqrt(fan_in + fan_out)]
-            double limit = Math.sqrt(6.0 / (currentLayerSize + nextLayerSize));
-            
-            // Create weight matrix: [current_layer_size][next_layer_size]
-            double[][] layerWeights = new double[currentLayerSize][nextLayerSize];
-            for (int j = 0; j < currentLayerSize; j++) {
-                for (int k = 0; k < nextLayerSize; k++) {
-                    layerWeights[j][k] = (Math.random() * 2 * limit) - limit;
-                }
-            }
-            weights.add(layerWeights);
-            System.out.println("Initialized weights " + i + ": " + currentLayerSize + " x " + nextLayerSize);
-        }
-    }
+	/**
+	 * Builds a single-hidden-layer MLP with a default configuration.
+	 */
+	public MLP(int hiddenLayerCount, int neuronsPerHiddenLayer) {
+		this(hiddenLayerCount, neuronsPerHiddenLayer, 1.0, 20, 200);
+	}
 
-	private double[][] addBiasColumn(double[][] X) {
-        // Create new array with one extra column
-        double[][] withBias = new double[X.length][X[0].length + 1];
-        
-        // Copy original data and add bias term (1.0)
-        for (int i = 0; i < X.length; i++) {
-            // Copy original features
-            for (int j = 0; j < X[0].length; j++) {
-                withBias[i][j] = X[i][j];
-            }
-            // Add bias term (1.0) as last column
-            withBias[i][X[0].length] = 1.0;
-        }
-        return withBias;
-    }
+	/**
+	 * Builds an MLP with explicit hyperparameters.
+	 */
+	public MLP(int hiddenLayerCount, int neuronsPerHiddenLayer, double learningRate, int trainingBatchSize, int epochCount) {
+		this.hiddenLayerCount = hiddenLayerCount;
+		this.neuronsPerHiddenLayer = neuronsPerHiddenLayer;
+		this.learningRate = learningRate;
+		this.trainingBatchSize = trainingBatchSize;
+		this.epochCount = epochCount;
 
+		epochTrainingLossHistory = new ArrayList<>();       // Tracks loss per epoch during training.
+		epochTrainingAccuracyHistory = new ArrayList<>();   // Tracks training accuracy per epoch.
+		epochValidationLossHistory = new ArrayList<>();     // Reserved for validation loss if/when added.
+		epochValidationAccuracyHistory = new ArrayList<>(); // Reserved for validation accuracy if/when added.
+		epochTrainingTimeSeconds = new ArrayList<>();       // Records epoch durations (seconds).
+		totalRunTimeSeconds = new ArrayList<>();            // Placeholder for cumulative runtime tracking.
+
+		metricGroups = new ArrayList<>(); // Allows iterating over all metric lists collectively if needed.
+		metricGroups.add(epochTrainingLossHistory);
+		metricGroups.add(epochTrainingAccuracyHistory);
+		metricGroups.add(epochValidationLossHistory);
+		metricGroups.add(epochValidationAccuracyHistory);
+		metricGroups.add(epochTrainingTimeSeconds);
+		metricGroups.add(totalRunTimeSeconds);
+	}
+
+	/**
+	 * Trains the network using the provided dataset.
+	 */
+	@Override
+	public void fit(Dataset trainingDataset) {
+		int effectiveBatchSize = trainingBatchSize;
+		int totalEpochs = this.epochCount;
+		double[][] rawTrainingFeatures = trainingDataset.data;  // Original feature matrix without bias column.
+
+		// Lazily initialize network structures so repeated calls reuse existing weights/architecture.
+		if (this.weightMatrices == null) {
+			this.trainingSampleCount = rawTrainingFeatures.length;                // total samples available
+			this.trainingFeaturesWithBias = addBiasColumn(rawTrainingFeatures);   // append bias unit to inputs
+			this.trainingLabelsOneHot = oneHotEncode(trainingDataset.labels);     // convert labels to one-hot vectors
+
+			this.layerSizes = new int[hiddenLayerCount + 2];                      // hidden layers + output + input
+			layerSizes[0] = this.trainingFeaturesWithBias[0].length;
+			for (int hiddenLayerIndex = 1; hiddenLayerIndex <= hiddenLayerCount; hiddenLayerIndex++) {
+				layerSizes[hiddenLayerIndex] = neuronsPerHiddenLayer;
+			}
+			layerSizes[hiddenLayerCount + 1] = 10;                                // output layer size - MNIST digits 0-9
+
+			layerActivations = new double[hiddenLayerCount + 2][][];
+			initWeights();
+		}
+
+		for (int epochIndex = 0; epochIndex < totalEpochs; epochIndex++) {
+			// Measure time for this epoch.
+			long epochStartMillis = System.currentTimeMillis();
+
+			// Full pass over training data broken into mini-batches.
+			int totalBatches = trainingSampleCount / effectiveBatchSize;
+			double[] epochMetrics = trainSingleEpoch(rawTrainingFeatures, effectiveBatchSize, totalBatches);
+
+			// Store metrics for later inspection and print a summary line.
+			recordEpochMetrics(epochIndex, epochStartMillis, epochMetrics[0], epochMetrics[1]);
+		}
+	}
+
+	/**
+	 * Performs all mini-batch iterations for a single epoch, returning averaged metrics.
+	 */
+	private double[] trainSingleEpoch(double[][] rawTrainingFeatures, int effectiveBatchSize, int totalBatches) {
+		double accumulatedLoss = 0.0;
+		double accumulatedAccuracy = 0.0;
+
+		for (int batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
+			// Build the mini-batch feature and label matrices.
+			double[][] batchFeatures = new double[effectiveBatchSize][rawTrainingFeatures[0].length]; // Mini-batch feature matrix.
+			double[][] batchLabels = new double[effectiveBatchSize][10]; // Matching one-hot labels for the batch.
+
+			for (int sampleOffset = 0; sampleOffset < effectiveBatchSize; sampleOffset++) {
+				int absoluteSampleIndex = batchIndex * effectiveBatchSize + sampleOffset;
+				System.arraycopy(this.trainingFeaturesWithBias[absoluteSampleIndex], 0, batchFeatures[sampleOffset], 0, rawTrainingFeatures[0].length);
+				System.arraycopy(this.trainingLabelsOneHot[absoluteSampleIndex], 0, batchLabels[sampleOffset], 0, 10);
+			}
+
+			// Execute the forward pass for the current mini-batch.
+			initLayers(effectiveBatchSize);
+			feedForward(batchFeatures);
+
+			// Accumulate metrics so they can be averaged after the epoch.
+			accumulatedLoss += loss(layerActivations[hiddenLayerCount + 1], batchLabels);
+			accumulatedAccuracy += accuracy(toCategorical(layerActivations[hiddenLayerCount + 1]), batchLabels);
+
+			// Update the parameters through backpropagation.
+			backProp(batchLabels);
+		}
+
+		return new double[] { accumulatedLoss / totalBatches, accumulatedAccuracy / totalBatches }; // [0]=avg loss, [1]=avg acc
+	}
+
+	/**
+	 * Records loss/accuracy history, captures epoch duration, and prints a summary line for monitoring.
+	 */
+	private void recordEpochMetrics(int epochIndex, long epochStartMillis, double averageEpochLoss, double averageEpochAccuracy) {
+		epochTrainingLossHistory.add(averageEpochLoss);
+		epochTrainingAccuracyHistory.add(averageEpochAccuracy);
+
+		double epochDurationSeconds = (System.currentTimeMillis() - epochStartMillis) / 1000.0;
+		epochTrainingTimeSeconds.add(epochDurationSeconds);
+
+		System.out.printf("Epoch %d: loss = %.3f | acc = %.3f | train_time = %.3f%n",
+				epochIndex + 1, averageEpochLoss, averageEpochAccuracy, epochDurationSeconds);
+	}
+
+	/**
+	 * Predicts labels for an entire dataset.
+	 */
+	@Override
+	public int[] predictAll(double[][] datasetWithoutBias) {
+		double[][] datasetWithBias = addBiasColumn(datasetWithoutBias); // Ensure inference matches training input dimensionality.
+		int[] predictions = new int[datasetWithoutBias.length]; // Holds final predicted class ids per sample.
+		int inferenceBatchSize = 32; // Use a moderate batch to reuse existing infrastructure.
+		int totalBatches = (int) Math.ceil(datasetWithoutBias.length / (double) inferenceBatchSize);
+
+		for (int batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
+			int currentBatchSize = Math.min(inferenceBatchSize, datasetWithoutBias.length - batchIndex * inferenceBatchSize);
+			double[][] batchFeatures = new double[currentBatchSize][datasetWithBias[0].length];
+
+			// Copy the features for the active batch into a contiguous matrix.
+			for (int sampleOffset = 0; sampleOffset < currentBatchSize; sampleOffset++) {
+				int absoluteSampleIndex = batchIndex * inferenceBatchSize + sampleOffset;
+				System.arraycopy(datasetWithBias[absoluteSampleIndex], 0, batchFeatures[sampleOffset], 0, datasetWithBias[0].length);
+			}
+
+		// Run the forward pass for inference and decode the class with max probability.
+		initLayers(currentBatchSize);
+		feedForward(batchFeatures);
+
+			double[][] batchOutput = layerActivations[hiddenLayerCount + 1];
+			for (int sampleOffset = 0; sampleOffset < currentBatchSize; sampleOffset++) {
+				int absoluteSampleIndex = batchIndex * inferenceBatchSize + sampleOffset;
+				int bestClassIndex = 0;
+				double bestProbability = batchOutput[sampleOffset][0];
+				for (int classIndex = 1; classIndex < batchOutput[sampleOffset].length; classIndex++) {
+					if (batchOutput[sampleOffset][classIndex] > bestProbability) {
+						bestProbability = batchOutput[sampleOffset][classIndex];
+						bestClassIndex = classIndex;
+					}
+				}
+				predictions[absoluteSampleIndex] = bestClassIndex;
+			}
+		}
+		return predictions;
+	}
+
+	/**
+	 * Predicts the label for a single sample by reusing the batch API.
+	 */
+	@Override
+	public int predictOne(double[] featureVector) {
+		double[][] singleBatch = new double[1][];
+		singleBatch[0] = featureVector;
+		return predictAll(singleBatch)[0];
+	}
+
+	/**
+	 * Allocates activation buffers for a specific batch size.
+	 */
+	private void initLayers(int batchSizeForAllocation) {
+		for (int layerIndex = 0; layerIndex < hiddenLayerCount + 2; layerIndex++) {
+			layerActivations[layerIndex] = new double[batchSizeForAllocation][layerSizes[layerIndex]];
+		}
+	}
+
+	/**
+	 * Initializes each weight matrix using Xavier / Glorot initialization.
+	 */
+	private void initWeights() {
+		weightMatrices = new ArrayList<>();
+		for (int layerIndex = 0; layerIndex < layerSizes.length - 1; layerIndex++) {
+			int currentLayerWidth = layerSizes[layerIndex];
+			int nextLayerWidth = layerSizes[layerIndex + 1];
+			double initializationLimit = Math.sqrt(6.0 / (currentLayerWidth + nextLayerWidth));
+			double[][] layerWeights = new double[currentLayerWidth][nextLayerWidth];
+			for (int sourceNeuronIndex = 0; sourceNeuronIndex < currentLayerWidth; sourceNeuronIndex++) {
+				for (int targetNeuronIndex = 0; targetNeuronIndex < nextLayerWidth; targetNeuronIndex++) {
+					layerWeights[sourceNeuronIndex][targetNeuronIndex] = (Math.random() * 2 * initializationLimit) - initializationLimit;
+				}
+			}
+			weightMatrices.add(layerWeights);
+			System.out.println("Initialized weights " + layerIndex + ": " + currentLayerWidth + " x " + nextLayerWidth);
+		}
+	}
+
+	/**
+	 * Adds a bias column (all ones) to a feature matrix.
+	 */
+	private double[][] addBiasColumn(double[][] sourceFeatures) {
+		double[][] featuresWithBias = new double[sourceFeatures.length][sourceFeatures[0].length + 1];
+		for (int sampleIndex = 0; sampleIndex < sourceFeatures.length; sampleIndex++) {
+			for (int featureIndex = 0; featureIndex < sourceFeatures[0].length; featureIndex++) {
+				featuresWithBias[sampleIndex][featureIndex] = sourceFeatures[sampleIndex][featureIndex];
+			}
+			featuresWithBias[sampleIndex][sourceFeatures[0].length] = 1.0;
+		}
+		return featuresWithBias;
+	}
+
+	/**
+	 * Converts scalar digit labels into one-hot representation.
+	 */
 	private double[][] oneHotEncode(int[] labels) {
-        // Create matrix with rows = number of samples, columns = number of classes (10 for digits 0-9)
-        double[][] encoded = new double[labels.length][10];
-        
-        // For each label
-        for (int i = 0; i < labels.length; i++) {
-            // Set 1.0 at the position corresponding to the digit
-            // e.g., for digit 4, position 4 gets 1.0, rest stay 0.0
-            encoded[i][(int)labels[i]] = 1.0;
-        }
-        
-        return encoded;
-    }
-    
+		double[][] encodedLabels = new double[labels.length][10];
+		for (int sampleIndex = 0; sampleIndex < labels.length; sampleIndex++) {
+			encodedLabels[sampleIndex][labels[sampleIndex]] = 1.0;
+		}
+		return encodedLabels;
+	}
 
-    private double sigmoid(double x) {
-        return 1.0 / (1.0 + Math.exp(-x));
-    }
-    
+	/**
+	 * Sigmoid activation for a scalar.
+	 */
+	private double sigmoid(double value) {
+		return 1.0 / (1.0 + Math.exp(-value));
+	}
 
-	private double[][] sigmoid(double[][] x) {
-        double[][] result = new double[x.length][x[0].length];
-        for (int i = 0; i < x.length; i++) {
-            for (int j = 0; j < x[0].length; j++) {
-                result[i][j] = sigmoid(x[i][j]);
-            }
-        }
-        return result;
-    }
+	/**
+	 * Sigmoid activation for a matrix.
+	 */
+	private double[][] sigmoid(double[][] sourceMatrix) {
+		double[][] activatedMatrix = new double[sourceMatrix.length][sourceMatrix[0].length];
+		for (int rowIndex = 0; rowIndex < sourceMatrix.length; rowIndex++) {
+			for (int columnIndex = 0; columnIndex < sourceMatrix[0].length; columnIndex++) {
+				activatedMatrix[rowIndex][columnIndex] = sigmoid(sourceMatrix[rowIndex][columnIndex]);
+			}
+		}
+		return activatedMatrix;
+	}
 
+	/**
+	 * Softmax activation applied row-wise.
+	 */
+	private double[][] softmax(double[][] sourceMatrix) {
+		double[][] activatedMatrix = new double[sourceMatrix.length][sourceMatrix[0].length];
+		for (int rowIndex = 0; rowIndex < sourceMatrix.length; rowIndex++) {
+			double rowMax = sourceMatrix[rowIndex][0];
+			for (int columnIndex = 1; columnIndex < sourceMatrix[rowIndex].length; columnIndex++) {
+				if (sourceMatrix[rowIndex][columnIndex] > rowMax) {
+					rowMax = sourceMatrix[rowIndex][columnIndex];
+				}
+			}
+			double exponentSum = 0.0;
+			for (int columnIndex = 0; columnIndex < sourceMatrix[rowIndex].length; columnIndex++) {
+				activatedMatrix[rowIndex][columnIndex] = Math.exp(sourceMatrix[rowIndex][columnIndex] - rowMax);
+				exponentSum += activatedMatrix[rowIndex][columnIndex];
+			}
+			for (int columnIndex = 0; columnIndex < sourceMatrix[rowIndex].length; columnIndex++) {
+				activatedMatrix[rowIndex][columnIndex] /= exponentSum;
+			}
+		}
+		return activatedMatrix;
+	}
 
-	private double[][] softmax(double[][] x) {
-        double[][] result = new double[x.length][x[0].length];
-        
-        for (int i = 0; i < x.length; i++) {
-            // Find max for numerical stability
-            double max = x[i][0];
-            for (int j = 1; j < x[i].length; j++) {
-                if (x[i][j] > max) max = x[i][j];
-            }
-            
-            // Compute exp(x - max) and sum
-            double sum = 0.0;
-            for (int j = 0; j < x[i].length; j++) {
-                result[i][j] = Math.exp(x[i][j] - max);
-                sum += result[i][j];
-            }
-            
-            // Normalize
-            for (int j = 0; j < x[i].length; j++) {
-                result[i][j] /= sum;
-            }
-        }
-        return result;
-    }
+	/**
+	 * Cross-entropy loss between predictions and labels.
+	 */
+	private double loss(double[][] predictedProbabilities, double[][] labelsOneHot) {
+		double cumulativeLoss = 0.0;
+		for (int sampleIndex = 0; sampleIndex < labelsOneHot.length; sampleIndex++) {
+			for (int classIndex = 0; classIndex < labelsOneHot[0].length; classIndex++) {
+				if (labelsOneHot[sampleIndex][classIndex] > 0) {
+					// Each term penalizes incorrect predictions logarithmically.
+					cumulativeLoss += -labelsOneHot[sampleIndex][classIndex] * Math.log(predictedProbabilities[sampleIndex][classIndex]);
+				}
+			}
+		}
+		return cumulativeLoss / labelsOneHot.length;
+	}
 
+	/**
+	 * Compares categorical predictions with one-hot labels.
+	 */
+	private double accuracy(double[][] predictedOneHot, double[][] labelsOneHot) {
+		int correctPredictions = 0;
+		for (int sampleIndex = 0; sampleIndex < labelsOneHot.length; sampleIndex++) {
+			boolean matches = true;
+			for (int classIndex = 0; classIndex < labelsOneHot[0].length; classIndex++) {
+				if (predictedOneHot[sampleIndex][classIndex] != labelsOneHot[sampleIndex][classIndex]) {
+					matches = false;
+					break;
+				}
+			}
+			if (matches) {
+				correctPredictions++;
+			}
+		}
+		return (double) correctPredictions / labelsOneHot.length;
+	}
 
-	private double loss(double[][] y_pred, double[][] y) {
-        double sum = 0.0;
-        for (int i = 0; i < y.length; i++) {
-            for (int j = 0; j < y[0].length; j++) {
-                // Cross-entropy loss: -y * log(y_pred)
-                if (y[i][j] > 0) {  // Avoid log(0) for zero entries
-                    sum += -y[i][j] * Math.log(y_pred[i][j]);
-                }
-            }
-        }
-        return sum / y.length;  // Average loss per sample
-    }
+	/**
+	 * Derivative of the sigmoid function for a scalar.
+	 */
+	private double sigmoidPrime(double activationValue) {
+		double sigmoidValue = sigmoid(activationValue);
+		return sigmoidValue * (1.0 - sigmoidValue);
+	}
 
+	/**
+	 * Converts a probability distribution into one-hot predictions.
+	 */
+	private double[][] toCategorical(double[][] probabilityMatrix) {
+		double[][] categoricalMatrix = new double[probabilityMatrix.length][probabilityMatrix[0].length];
+		for (int sampleIndex = 0; sampleIndex < probabilityMatrix.length; sampleIndex++) {
+			int bestClassIndex = 0;
+			double bestProbability = probabilityMatrix[sampleIndex][0];
+			for (int classIndex = 1; classIndex < probabilityMatrix[sampleIndex].length; classIndex++) {
+				if (probabilityMatrix[sampleIndex][classIndex] > bestProbability) {
+					bestProbability = probabilityMatrix[sampleIndex][classIndex];
+					bestClassIndex = classIndex;
+				}
+			}
+			categoricalMatrix[sampleIndex][bestClassIndex] = 1.0;
+		}
+		return categoricalMatrix;
+	}
 
-	private double accuracy(double[][] y_pred, double[][] y) {
-        int correct = 0;
-        for (int i = 0; i < y.length; i++) {
-            boolean allMatch = true;
-            for (int j = 0; j < y[0].length; j++) {
-                if (y_pred[i][j] != y[i][j]) {
-                    allMatch = false;
-                    break;
-                }
-            }
-            if (allMatch) correct++;
-        }
-        return (double) correct / y.length;
-    }
-    
+	/**
+	 * Runs a forward pass and stores activations for each layer.
+	 */
+	private void feedForward(double[][] batchFeatures) {
+		layerActivations[0] = batchFeatures;
+		double[][] currentActivations = batchFeatures;
+		for (int layerIndex = 0; layerIndex < weightMatrices.size(); layerIndex++) {
+			// Multiply the activations by the weights to obtain weighted sums for this layer.
+			double[][] weightedSum = new double[currentActivations.length][weightMatrices.get(layerIndex)[0].length];
+			for (int sampleIndex = 0; sampleIndex < currentActivations.length; sampleIndex++) {
+				for (int targetIndex = 0; targetIndex < weightMatrices.get(layerIndex)[0].length; targetIndex++) {
+					double activationSum = 0.0;
+					for (int sourceIndex = 0; sourceIndex < currentActivations[0].length; sourceIndex++) {
+						// This accumulation is effectively the dot-product of inputs and weights for neuron targetIndex.
+						activationSum += currentActivations[sampleIndex][sourceIndex] * weightMatrices.get(layerIndex)[sourceIndex][targetIndex];
+					}
+					weightedSum[sampleIndex][targetIndex] = activationSum;
+				}
+			}
 
-	private double sigmoidPrime(double x) {
-        double sx = sigmoid(x);
-        return sx * (1.0 - sx);
-    }
-    
+			if (layerIndex < weightMatrices.size() - 1) {
+				currentActivations = sigmoid(weightedSum);
+			} else {
+				currentActivations = softmax(weightedSum);
+			}
+			// Cache the activations so backpropagation can reuse them.
+			layerActivations[layerIndex + 1] = currentActivations;
+		}
+		networkOutput = layerActivations[layerActivations.length - 1];
+	}
 
-	private double[][] sigmoidPrime(double[][] h) {
-        double[][] result = new double[h.length][h[0].length];
-        for (int i = 0; i < h.length; i++) {
-            for (int j = 0; j < h[0].length; j++) {
-                result[i][j] = h[i][j] * (1.0 - h[i][j]);
-            }
-        }
-        return result;
-    }
-    
- // Converts network output probabilities to one-hot encoded format
-    // Each row is an output for a single same
-	private double[][] toCategorical(double[][] x) {
-        double[][] categorical = new double[x.length][x[0].length];
-        for (int i = 0; i < x.length; i++) {
-            // Find the index of maximum probability
-            int maxIndex = 0;
-            double maxValue = x[i][0];
-            for (int j = 1; j < x[i].length; j++) {
-                if (x[i][j] > maxValue) {
-                    maxValue = x[i][j];
-                    maxIndex = j;
-                }
-            }
-            // Set 1.0 at max probability position
-            categorical[i][maxIndex] = 1.0;
-        }
-        return categorical;
-    }
+	/**
+	 * Performs backpropagation and updates the weight matrices.
+	 */
+	private void backProp(double[][] batchLabels) {
+		// Compute the output layer error (prediction minus target) scaled by activation derivative.
+		double[][] delta = new double[batchLabels.length][batchLabels[0].length]; // Stores ∂Loss/∂z for the output layer.
+		for (int sampleIndex = 0; sampleIndex < batchLabels.length; sampleIndex++) {
+			for (int classIndex = 0; classIndex < batchLabels[0].length; classIndex++) {
+				delta[sampleIndex][classIndex] = (layerActivations[hiddenLayerCount + 1][sampleIndex][classIndex] - batchLabels[sampleIndex][classIndex])
+						* sigmoidPrime(layerActivations[hiddenLayerCount + 1][sampleIndex][classIndex]);
+			}
+		}
+		// Iterate backward through the layers, updating weights and propagating deltas.
+		for (int layerIndex = hiddenLayerCount; layerIndex >= 0; layerIndex--) {
+			delta = updateLayerWeights(layerIndex, delta, batchLabels);
+		}
+	}
 
-	
-    // Forward pass through the network
-	private void feedForward(double[][] batch) {
-        // Store input as first layer activation
-        h[0] = batch;
-        
-        // Process through hidden layers
-        double[][] current = batch;
-        for (int i = 0; i < weights.size(); i++) {
-            // Matrix multiplication: current × weights[i]
-            double[][] result = new double[current.length][weights.get(i)[0].length];
-            for (int r = 0; r < current.length; r++) {
-                for (int c = 0; c < weights.get(i)[0].length; c++) {
-                    double sum = 0.0;
-                    for (int k = 0; k < current[0].length; k++) {
-                        sum += current[r][k] * weights.get(i)[k][c];
-                    }
-                    result[r][c] = sum;
-                }
-            }
-            
-            // Apply activation function
-            if (i < weights.size() - 1) {
-                // Hidden layers use sigmoid
-                current = sigmoid(result);
-            } else {
-                // Output layer uses softmax
-                current = softmax(result);
-            }
-            h[i + 1] = current; // saving the activation function result to reuse during backprop
-        }
-        
-        // Store final output
-        out = h[h.length - 1];
-    }
-    
-	
-    private void backProp(double[][] batch_y) {
-        // Start with output layer error (output - target)
-        double[][] delta = new double[batch_y.length][batch_y[0].length];
-        for (int i = 0; i < batch_y.length; i++) {
-            for (int j = 0; j < batch_y[0].length; j++) {
-            	delta[i][j] = (h[L+1][i][j] - batch_y[i][j]) * sigmoidPrime(h[L+1][i][j]);
-            }
-        }
-        // Propagate error backwards through the network
-        for (int layer = L; layer >= 0; layer--) {
-            // Get weight matrix for this layer
-            double[][] w = weights.get(layer);
-            int wRows = w.length;
-            int wCols = w[0].length;
-            
-            // Calculate weight gradients
-            double[][] weightGradients = new double[wRows][wCols];
-            for (int i = 0; i < wRows; i++) {
-                for (int j = 0; j < wCols; j++) {
-                    double grad = 0.0;
-                    for (int b = 0; b < batch_y.length; b++) {
-                    	// Check bounds before accessing both h and delta
-                        if (i < h[layer][b].length && j < delta[b].length) {
-                            grad += h[layer][b][i] * delta[b][j];
-                        }
-                    }
-                    weightGradients[i][j] = grad / batch_y.length;
-                }
-            }
-            // Update weights
-            for (int i = 0; i < wRows; i++) {
-                for (int j = 0; j < wCols; j++) {
-                    w[i][j] -= lr * weightGradients[i][j];
-                }
-            }
-            // Propagate error to previous layer (if not at input)
-            if (layer > 0) {
-                int prevSize = h[layer-1][0].length;
-                double[][] newDelta = new double[batch_y.length][prevSize];
-                
-                for (int b = 0; b < batch_y.length; b++) {
-                    for (int i = 0; i < prevSize; i++) {
-                        double sum = 0.0;
-                        for (int j = 0; j < delta[0].length; j++) {
-                            // Only use weights for non-bias inputs
-                            if (i < w.length) {
-                                sum += w[i][j] * delta[b][j];
-                            }
-                        }
-                        newDelta[b][i] = sum * sigmoidPrime(h[layer-1][b][i]);
-                    }
-                }
-                delta = newDelta;
-            }
-        }
-    }
+	/**
+	 * Updates one layer's weight matrix and returns the error signal to pass to the previous layer.
+	 *
+	 * @param layerIndex index of the current layer being updated
+	 * @param currentDelta error signal for the current layer's outputs
+	 * @param batchLabels labels for the current mini-batch (used for averaging)
+	 * @return the propagated delta for the previous layer, or {@code null} when there is none
+	 */
+	private double[][] updateLayerWeights(int layerIndex, double[][] currentDelta, double[][] batchLabels) {
+		double[][] weightMatrix = weightMatrices.get(layerIndex);
+		int rowCount = weightMatrix.length;
+		int columnCount = weightMatrix[0].length;
+
+		double[][] weightGradients = new double[rowCount][columnCount]; // Aggregate gradients for every weight in this layer.
+		for (int sourceIndex = 0; sourceIndex < rowCount; sourceIndex++) {
+			for (int targetIndex = 0; targetIndex < columnCount; targetIndex++) {
+				double gradientSum = 0.0;
+				// Accumulate gradients across the batch to obtain the mean gradient.
+				for (int sampleIndex = 0; sampleIndex < batchLabels.length; sampleIndex++) {
+					if (sourceIndex < layerActivations[layerIndex][sampleIndex].length && targetIndex < currentDelta[sampleIndex].length) {
+						gradientSum += layerActivations[layerIndex][sampleIndex][sourceIndex] * currentDelta[sampleIndex][targetIndex];
+					}
+				}
+				weightGradients[sourceIndex][targetIndex] = gradientSum / batchLabels.length;
+			}
+		}
+
+		for (int sourceIndex = 0; sourceIndex < rowCount; sourceIndex++) {
+			for (int targetIndex = 0; targetIndex < columnCount; targetIndex++) {
+				weightMatrix[sourceIndex][targetIndex] -= learningRate * weightGradients[sourceIndex][targetIndex];
+			}
+		}
+
+		if (layerIndex > 0) {
+			// Propagate the delta backwards to the previous layer using the updated weights.
+			int previousLayerWidth = layerActivations[layerIndex - 1][0].length;
+			double[][] newDelta = new double[batchLabels.length][previousLayerWidth]; // Next error signal for the previous layer.
+			for (int sampleIndex = 0; sampleIndex < batchLabels.length; sampleIndex++) {
+				for (int previousNeuronIndex = 0; previousNeuronIndex < previousLayerWidth; previousNeuronIndex++) {
+					double propagatedSum = 0.0;
+					for (int deltaIndex = 0; deltaIndex < currentDelta[0].length; deltaIndex++) {
+						if (previousNeuronIndex < weightMatrix.length) {
+							// Error contribution flowing backward from downstream neuron deltaIndex.
+							propagatedSum += weightMatrix[previousNeuronIndex][deltaIndex] * currentDelta[sampleIndex][deltaIndex];
+						}
+					}
+					newDelta[sampleIndex][previousNeuronIndex] = propagatedSum * sigmoidPrime(layerActivations[layerIndex - 1][sampleIndex][previousNeuronIndex]);
+				}
+			}
+			return newDelta;
+		}
+		return null;
+	}
 }

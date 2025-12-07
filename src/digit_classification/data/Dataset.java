@@ -1,7 +1,5 @@
 package digit_classification.data;
 
-import java.util.Arrays;
-
 // Single source of truth! Keeps data and and labels together. Nice and clear.
 public class Dataset {
 
@@ -23,7 +21,14 @@ public class Dataset {
         int rowsToShow = Math.min(5, data.length); // show max 5 rows
         for (int i = 0; i < rowsToShow; i++) {
             sb.append(i).append(": ");
-            sb.append(Arrays.toString(Arrays.copyOfRange(data[i], 0, data[0].length)));
+            sb.append('[');
+            for (int j = 0; j < data[i].length; j++) {
+                if (j > 0) {
+                    sb.append(", ");
+                }
+                sb.append(data[i][j]);
+            }
+            sb.append(']');
             sb.append(" -> label: ").append(labels[i]).append("\n");
         }
         return sb.toString();
