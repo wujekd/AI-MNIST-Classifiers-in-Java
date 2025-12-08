@@ -1,9 +1,22 @@
+/*
+ * Memory-based classifier that keeps the full training set in RAM and performs k-nearest-neighbor
+ * lookups per query. Tunable distance metric (Euclidean vs Manhattan) and neighbor count. Designed
+ * primarily as a baseline and for verifying augmentation experiments (sliding window, etc.).
+ */
 package digit_classification.models;
 
 import digit_classification.Classifier;
 import digit_classification.data.Dataset;
 
 public class KNN implements Classifier {
+
+	private static final int DEFAULT_NEIGHBOR_COUNT = 3;
+	private static final int MINIMUM_NEIGHBOR_COUNT = 1;
+	private static final double NANOSECONDS_PER_SECOND = 1_000_000_000.0;
+	private static final int ONE_HUNDRED_PERCENT = 100;
+	private static final int PROGRESS_PERCENT_INCREMENT = 1;
+	private static final int DIGIT_LABEL_COUNT = 10;
+	private static final double ZERO_DURATION_SECONDS = 0.0;
 	
 	public enum DistanceMetric {
 		EUCLIDEAN,
@@ -16,7 +29,7 @@ public class KNN implements Classifier {
 	private final int kNeighbors;
 
 	public KNN() {
-		this(3, DistanceMetric.EUCLIDEAN);
+		this(DEFAULT_NEIGHBOR_COUNT, DistanceMetric.EUCLIDEAN);
 	}
 
 	public KNN(int k) {
@@ -24,19 +37,14 @@ public class KNN implements Classifier {
 	}
 
 	public KNN(DistanceMetric metric) {
-		this(3, metric);
+		this(DEFAULT_NEIGHBOR_COUNT, metric);
 	}
 
 	public KNN(int k, DistanceMetric metric) {
-		this.kNeighbors = Math.max(1, k);
+		this.kNeighbors = Math.max(MINIMUM_NEIGHBOR_COUNT, k);
 		this.distanceMetric = metric;
 	}
 
-	
-	// bubble sort is shit write something cooler!
-	// dont sort the whole thing just store 5 neighbors - its more efficient!
-	// implement max heap in order to store only k best results 
-	
 	
 	@Override
 	public void fit(Dataset trainingSet) {
@@ -49,94 +57,99 @@ public class KNN implements Classifier {
 		long startTime = System.nanoTime();
 		int[] results = new int[dataOnly.length];
 		if (dataOnly.length == 0) {
-			System.out.println("KNN prediction completed in 0.0 s (no samples).");
+			System.out.println("KNN prediction completed in " + ZERO_DURATION_SECONDS + " s (no samples).");
 			return results;
 		}
-		int nextMilestone = 1;
-		for (int i = 0; i < dataOnly.length; i++) {
-			results[i] = predictOne(dataOnly[i]);
-			int progress = (int) Math.floor(((i + 1) * 100.0) / dataOnly.length);
-			if (progress >= nextMilestone) {
-				System.out.println("KNN prediction progress: " + progress + "%");
-				nextMilestone += 1;
+		// Emit coarse-grained progress events every percent so long-running sweeps show liveness.
+		int nextMilestonePercent = PROGRESS_PERCENT_INCREMENT;
+		for (int sampleIndex = 0; sampleIndex < dataOnly.length; sampleIndex++) {
+			results[sampleIndex] = predictOne(dataOnly[sampleIndex]);
+			int progressPercent = (int) Math.floor(((sampleIndex + 1) * (double) ONE_HUNDRED_PERCENT) / dataOnly.length);
+			if (progressPercent >= nextMilestonePercent) {
+				System.out.println("KNN prediction progress: " + progressPercent + "%");
+				nextMilestonePercent += PROGRESS_PERCENT_INCREMENT;
 			}
 		}
-		double durationSeconds = (System.nanoTime() - startTime) / 1_000_000_000.0;
+		double durationSeconds = (System.nanoTime() - startTime) / NANOSECONDS_PER_SECOND;
 		System.out.printf("KNN prediction completed in %.3f s.%n", durationSeconds);
 		return results;
 	}
 
-
 	@Override
 	public int predictOne(double[] digitToEvaluate) {
-		
-		// measure distances to all items in training set
-		double[] allDistances = new double[trainingData.length];
-		for (int i = 0; i < trainingData.length; i++) {
-			allDistances[i] = distance(digitToEvaluate, trainingData[i]);
+		if (trainingData == null || trainingData.length == 0) {
+			throw new IllegalStateException("KNN model must be fitted before prediction.");
 		}
 		
-		// sort results and get k smallest values
-		int[] sortedLabels = sortLabelsByDistance(allDistances);
+		int neighborCount = Math.min(kNeighbors, trainingData.length);
+		// Maintain a partial heap of the k best neighbors seen so far.
+		double[] bestDistances = new double[neighborCount];
+		int[] bestLabels = new int[neighborCount];
+		int filledNeighborCount = 0;
+		int worstIndex = -1;
+		double worstDistance = Double.NEGATIVE_INFINITY;
 		
-		// classify based on nearest neighbors labels and return the value
-		return classifyByMajority(sortedLabels, kNeighbors);
+		for (int trainingSampleIndex = 0; trainingSampleIndex < trainingData.length; trainingSampleIndex++) {
+			double currentDistance = distance(digitToEvaluate, trainingData[trainingSampleIndex]);
+			if (filledNeighborCount < neighborCount) {
+				bestDistances[filledNeighborCount] = currentDistance;
+				bestLabels[filledNeighborCount] = labels[trainingSampleIndex];
+				if (currentDistance > worstDistance) {
+					worstDistance = currentDistance;
+					worstIndex = filledNeighborCount;
+				}
+				filledNeighborCount++;
+			} else if (currentDistance < worstDistance) {
+				bestDistances[worstIndex] = currentDistance;
+				bestLabels[worstIndex] = labels[trainingSampleIndex];
+				// recompute the current worst entry among the retained neighbors
+				worstIndex = 0;
+				worstDistance = bestDistances[0];
+				for (int neighborIndex = 1; neighborIndex < neighborCount; neighborIndex++) {
+					if (bestDistances[neighborIndex] > worstDistance) {
+						worstDistance = bestDistances[neighborIndex];
+						worstIndex = neighborIndex;
+					}
+				}
+			}
+		}
+		
+		return classifyByMajority(bestLabels, filledNeighborCount);
 	}
 	
 	
-	private int classifyByMajority(int[] sortedLabels, int k) {
+	private int classifyByMajority(int[] neighborLabels, int count) {
 		
-		int[] occurenceCount = new int[10]; // fixed size to work with 0-9 digits
-		int limit = Math.min(k, sortedLabels.length);
-		for (int i = 0; i < limit; i++) {
-			occurenceCount[sortedLabels[i]]++; // occurenceCount index == label
+		// Tally votes across the fixed [0-9] label space.
+		int[] occurenceCount = new int[DIGIT_LABEL_COUNT]; // fixed size to work with 0-9 digits
+		for (int neighborIndex = 0; neighborIndex < count; neighborIndex++) {
+			occurenceCount[neighborLabels[neighborIndex]]++; // occurenceCount index == label
 		}
 		
 		int bestLabel = -1;
 		int bestCount = -1;
-		for (int label = 0; label < occurenceCount.length; label++) {
-			if (occurenceCount[label] > bestCount) {
-				bestCount = occurenceCount[label];
-				bestLabel = label;
+		for (int labelIndex = 0; labelIndex < occurenceCount.length; labelIndex++) {
+			if (occurenceCount[labelIndex] > bestCount) {
+				bestCount = occurenceCount[labelIndex];
+				bestLabel = labelIndex;
 			}
 		}
 		return bestLabel;
 	}
 	
-	private int[] sortLabelsByDistance(double[] allDistances) {
-		
-		int[] labelsToSort = new int[labels.length];
-		System.arraycopy(labels, 0, labelsToSort, 0, labels.length);
-		for (int i = 0; i < allDistances.length -1; i++) {
-			for (int j = 0; j < allDistances.length - 1 - i; j++) {
-				
-				if (allDistances[j] > allDistances[j+1]) {
-					double tempDistance = allDistances[j];
-					allDistances[j] = allDistances[j+1];
-					allDistances[j+1] = tempDistance;
-					
-					// adjust labelsToSort accordingly
-					int tempIndex = labelsToSort[j];
-					labelsToSort[j] = labelsToSort[j+1];
-					labelsToSort[j+1] = tempIndex;
-				}
-			}
-		}
-		return labelsToSort;
-	}
-
 	
 	private double distance(double[] digitA, double[] digitB) {
+		// Distance metric is pluggable so sweeps can explore L1 vs. L2 neighborhoods.
 		if (distanceMetric == DistanceMetric.MANHATTAN) {
 			double sum = 0.0;
-			for (int i = 0; i < digitA.length; i++) {
-				sum += Math.abs(digitA[i] - digitB[i]);
+			for (int dimensionIndex = 0; dimensionIndex < digitA.length; dimensionIndex++) {
+				sum += Math.abs(digitA[dimensionIndex] - digitB[dimensionIndex]);
 			}
 			return sum;
 		}
 		double sumOfSquares = 0;
-		for (int i = 0; i < digitA.length; i++) {
-			double dimensionDistance = digitA[i] - digitB[i];
+		for (int dimensionIndex = 0; dimensionIndex < digitA.length; dimensionIndex++) {
+			double dimensionDistance = digitA[dimensionIndex] - digitB[dimensionIndex];
 			sumOfSquares += dimensionDistance * dimensionDistance;
 		}
 		return Math.sqrt(sumOfSquares);
