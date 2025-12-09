@@ -1,3 +1,8 @@
+/*
+ * Deterministic sliding-window augmenter that pads flattened square inputs, extracts every
+ * possible window of the original resolution, and returns a larger {@link Dataset}. Enables
+ * translation augmentation without touching classifier implementations.
+ */
 package digit_classification.preprocessing;
 
 import java.util.ArrayList;
@@ -6,10 +11,11 @@ import digit_classification.data.Dataset;
 
 /**
  * Utility that pads each flattened square image, extracts all sliding windows of the original
- * resolution, and returns a new {@link Dataset} that contains the augmented samples.
+ * resolution, and returns a new {@link Dataset} that contains the augmented samples. Produces
+ * ((2*padding)+1)^2 shifted variants per original sample, preserving the labels.
  *
  * This allows the existing KNN implementation to benefit from the sliding-window idea without
- * requiring any code changes inside the classifier itself.
+ * requiring any code changes inside the classifier itself, and keeps augmentation logic centralized.
  */
 public final class SlidingWindowAugmenter {
 
@@ -53,7 +59,7 @@ public final class SlidingWindowAugmenter {
 
 		ArrayList<double[]> augmentedData = new ArrayList<>();
 		ArrayList<Integer> augmentedLabels = new ArrayList<>();
-		int totalShifts = (padding * 2) + 1;
+		int totalShifts = (padding * 2) + 1; // Count of offsets per axis; combined windows = totalShifts^2.
 
 		for (int sampleIdx = 0; sampleIdx < dataset.data.length; sampleIdx++) {
 			double[] sample = dataset.data[sampleIdx];

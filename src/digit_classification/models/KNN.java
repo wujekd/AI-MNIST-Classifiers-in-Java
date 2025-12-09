@@ -23,6 +23,7 @@ public class KNN implements Classifier {
 		MANHATTAN
 	}
 	
+	// Training set references and configuration chosen by the caller.
 	private double[][] trainingData;
 	private int[] labels;
 	private final DistanceMetric distanceMetric;
@@ -48,10 +49,14 @@ public class KNN implements Classifier {
 	
 	@Override
 	public void fit(Dataset trainingSet) {
+		// Persist the dataset so prediction can compute distances against every stored exemplar.
 		this.trainingData = trainingSet.data;
 		this.labels = trainingSet.labels;
 	}
 
+	/**
+	 * Predicts labels for an arbitrary batch while reporting coarse progress updates.
+	 */
 	@Override
 	public int[] predictAll(double[][] dataOnly) {
 		long startTime = System.nanoTime();
@@ -75,6 +80,10 @@ public class KNN implements Classifier {
 		return results;
 	}
 
+	/**
+	 * Classifies a single sample by scanning the stored training set and selecting the nearest
+	 * neighbors on the fly.
+	 */
 	@Override
 	public int predictOne(double[] digitToEvaluate) {
 		if (trainingData == null || trainingData.length == 0) {
@@ -89,6 +98,7 @@ public class KNN implements Classifier {
 		int worstIndex = -1;
 		double worstDistance = Double.NEGATIVE_INFINITY;
 		
+		// Sweep through every stored exemplar and maintain the active set of best matches.
 		for (int trainingSampleIndex = 0; trainingSampleIndex < trainingData.length; trainingSampleIndex++) {
 			double currentDistance = distance(digitToEvaluate, trainingData[trainingSampleIndex]);
 			if (filledNeighborCount < neighborCount) {
@@ -102,7 +112,7 @@ public class KNN implements Classifier {
 			} else if (currentDistance < worstDistance) {
 				bestDistances[worstIndex] = currentDistance;
 				bestLabels[worstIndex] = labels[trainingSampleIndex];
-				// recompute the current worst entry among the retained neighbors
+				// Recompute which slot now represents the "worst" retained neighbor.
 				worstIndex = 0;
 				worstDistance = bestDistances[0];
 				for (int neighborIndex = 1; neighborIndex < neighborCount; neighborIndex++) {
@@ -118,12 +128,15 @@ public class KNN implements Classifier {
 	}
 	
 	
+	/**
+	 * Converts the retained neighbor labels into a single prediction via majority voting.
+	 */
 	private int classifyByMajority(int[] neighborLabels, int count) {
 		
-		// Tally votes across the fixed [0-9] label space.
-		int[] occurenceCount = new int[DIGIT_LABEL_COUNT]; // fixed size to work with 0-9 digits
+		// Tally votes across the fixed [0-9] label space for MNIST.
+		int[] occurenceCount = new int[DIGIT_LABEL_COUNT];
 		for (int neighborIndex = 0; neighborIndex < count; neighborIndex++) {
-			occurenceCount[neighborLabels[neighborIndex]]++; // occurenceCount index == label
+			occurenceCount[neighborLabels[neighborIndex]]++;
 		}
 		
 		int bestLabel = -1;
@@ -138,6 +151,9 @@ public class KNN implements Classifier {
 	}
 	
 	
+	/**
+	 * Computes a distance between two feature vectors using the configured metric.
+	 */
 	private double distance(double[] digitA, double[] digitB) {
 		// Distance metric is pluggable so sweeps can explore L1 vs. L2 neighborhoods.
 		if (distanceMetric == DistanceMetric.MANHATTAN) {
