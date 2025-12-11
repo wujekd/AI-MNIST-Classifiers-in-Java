@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import digit_classification.data.DataLoader;
 import digit_classification.data.Dataset;
 import digit_classification.data.DatasetUtils;
-import digit_classification.experiments.ExperimentLogger;
 import digit_classification.experiments.ModelFactory;
 import digit_classification.experiments.ParameterSet;
 import digit_classification.models.KNN;
@@ -16,16 +15,19 @@ import digit_classification.models.SVM;
 import digit_classification.preprocessing.PcaProjector;
 import digit_classification.preprocessing.SlidingWindowAugmenter;
 
-/*
- *			▖  ▖▖ ▖▄▖▄▖▄▖  ▄ ▄▖▄▖▄▖▄▖▄▖  ▄▖▄▖
- * 			▛▖▞▌▛▖▌▐ ▚ ▐   ▌▌▐ ▌ ▐ ▐ ▚   ▌▌▐
- * 			▌▝ ▌▌▝▌▟▖▄▌▐   ▙▘▟▖▙▌▟▖▐ ▄▌  ▛▌▟▖
+/* MAIN
+ * 
+ *					▖  ▖▖ ▖▄▖▄▖▄▖  ▄ ▄▖▄▖▄▖▄▖▄▖  ▄▖▄▖
+ * 					▛▖▞▌▛▖▌▐ ▚ ▐   ▌▌▐ ▌ ▐ ▐ ▚   ▌▌▐
+ * 					▌▝ ▌▌▝▌▟▖▄▌▐   ▙▘▟▖▙▌▟▖▐ ▄▌  ▛▌▟▖
  *
- *		▄▖▄▖▄▖▄▖▄▖▖ ▖▄▖▄▖▄▖▄▖▖ ▖  ▄▖▖▖▄▖▄▖▄▖▖  ▖
- *		▙▘▙▖▌ ▌▌▌ ▛▖▌▐ ▐ ▐ ▌▌▛▖▌  ▚ ▌▌▚ ▐ ▙▖▛▖▞▌
- *		▌▌▙▖▙▖▙▌▙▌▌▝▌▟▖▐ ▟▖▙▌▌▝▌  ▄▌▐ ▄▌▐ ▙▖▌▝ ▌
+ *				▄▖▄▖▄▖▄▖▄▖▖ ▖▄▖▄▖▄▖▄▖▖ ▖  ▄▖▖▖▄▖▄▖▄▖▖  ▖
+ *				▙▘▙▖▌ ▌▌▌ ▛▖▌▐ ▐ ▐ ▌▌▛▖▌  ▚ ▌▌▚ ▐ ▙▖▛▖▞▌
+ *				▌▌▙▖▙▖▙▌▙▌▌▝▌▟▖▐ ▟▖▙▌▌▝▌  ▄▌▐ ▄▌▐ ▙▖▌▝ ▌
  *
- *	Execution topology
+ *
+ *
+ *	System Execution Structure
  *	------------------
  *	1. Data provisioning: DataLoader performs lazy CSV ingestion and yields
  *	   Dataset objects (`double[][] features`, `int[] labels`). DatasetUtils
@@ -44,27 +46,39 @@ import digit_classification.preprocessing.SlidingWindowAugmenter;
  *	   ingested by the Python notebooks for comparative visualizations.
  *
  *
+ *
+ *  File Structure:
  * 
- * 			RUNNING THE TESTS
- *			-----------------
- *
- *	There are 3 tests for each Algotithm:
- *		
- *	1) ORIGINAL_SPLIT - 2-fold test on the original data split (skip data merge + k-fold logic)
- *	2) QUICK_SWEEP    - k-fold test with light settings. Where k is set with the QUICK_SWEEP_FOLDS variable in TEST CONTROL
- *	3) TESTSUITE      - extensive set of tests. 
- *
- *	The flags in 'TEST CONTROL' below allow to select tests that will be performed.
+ * 		1) The main function with TEST CONTROL flags and conditional triggers for those tests
+ * 		2) The Algorithm classes:
+ * 			- KNN (followed by the Sliding Window and the PCA preprocessors)
+ * 			- Random Forest
+ * 			- MLP
+ * 			- SVM
+ *		3) DataLoader and related classes
+ *		4) Evaluator and testing related classes
  */
 
 public class Main {
 	/*
-	 *					- TEST CONTROL - 
+	 * 	▄▖▄▖▄▖▄▖  ▄▖▄▖▖ ▖▄▖▄▖▄▖▖   ▐▘▜        
+	 *	▐ ▙▖▚ ▐   ▌ ▌▌▛▖▌▐ ▙▘▌▌▌   ▜▘▐ ▀▌▛▌▛▘▖
+	 *	▐ ▙▖▄▌▐   ▙▖▙▌▌▝▌▐ ▌▌▙▌▙▖  ▐ ▐▖█▌▙▌▄▌▖
+     *                                   ▄▌   
+     *                            
+	 *	There are 3 tests for each solution:
+	 *
+ 	 *	1) ORIGINAL_SPLIT - 2-fold test on the original data split (skip data merge + k-fold logic)
+ 	 *	2) QUICK_SWEEP    - k-fold test with light settings. Where k is set with the QUICK_SWEEP_FOLDS variable in TEST CONTROL
+ 	 *	3) TESTSUITE      - extensive set of tests with heavy settings. 
+ 	 *
+ 	 *	The flags in 'TEST CONTROL' below allow to select tests that will be performed.
+ 	 *
 	 */
-	private static final int     QUICK_SWEEP_FOLDS =      3;
+	private static final int     QUICK_SWEEP_FOLDS =      3; // quick k setter for all QUICK_SWEEP tests
 	
 	// KNN tests
-	private static final boolean RUN_KNN_ORIGINAL_SPLIT = true;
+	private static final boolean RUN_KNN_ORIGINAL_SPLIT = false;
 	private static final boolean RUN_KNN_QUICK_SWEEP =    false;
 	private static final boolean RUN_KNN_TESTSUITE =      false;
 	
@@ -74,7 +88,7 @@ public class Main {
 	private static final boolean RUN_MLP_TESTSUITE =      false;
 	
 	// SVM tests
-	private static final boolean RUN_SVM_ORIGINAL_SPLIT = false;
+	private static final boolean RUN_SVM_ORIGINAL_SPLIT = true;
 	private static final boolean RUN_SVM_QUICK_SWEEP =    false;
 	private static final boolean RUN_SVM_TESTSUITE =      false;
 	
@@ -89,7 +103,7 @@ public class Main {
 		TestSuite tests = new TestSuite(new DataLoader());
 
 		// 				- TEST TRIGGERS -
-		if (RUN_KNN_ORIGINAL_SPLIT) tests.runKnnOriginalSplitTest(); // (includes no preprocessing + PCA with SW variants
+		if (RUN_KNN_ORIGINAL_SPLIT) tests.runKnnOriginalSplitTest();
 		if (RUN_KNN_QUICK_SWEEP)    tests.runKnnQuickSweep();
 		if (RUN_KNN_TESTSUITE)      tests.runKnnTestSuite();
 		
@@ -108,17 +122,20 @@ public class Main {
 		System.out.println("- Completed --");
 	}
 
-	
-	/*
-	 *	each test follows the structure
- *		1) PrimeLog Message: a message added to the csv before test restults
- *		2) logFile path: a csv in which the 
- *		3) Load 2 original datasets or merge if k-fold will be used
- *		4) Create a ModelFactory for the selected Classifier
- *		5) Execute all ParameterSets with a 'runSweep' or 'runOriginalSplit2-fold' Evaluator methods
- *
- *		The Evaluator logs the results in both the console and the indicated .csv file.
-	}
+	/* 	▄▖    ▗   ▄▖  ▘▗   
+	 *	▐ █▌▛▘▜▘  ▚ ▌▌▌▜▘█▌
+	 *	▐ ▙▖▄▌▐▖  ▄▌▙▌▌▐▖▙▖
+	 * 
+	 *	Each test follows the structure:
+	 *
+ 	 *	1) Header Message: a message added to the csv before test restults
+ 	 *	2) logFile path: a csv in which the 
+ 	 *	3) Load 2 original datasets or merge if k-fold will be used
+ 	 *	4) Create a ModelFactory for the selected Classifier
+ 	 *	5) Execute all ParameterSets with a 'runSweep' or 'runOriginalSplit2-fold' Evaluator methods
+ 	 *
+ 	 *	Evaluator logs the results in both the console and the indicated .csv file.
+ 	 *	PrimeLogFile manages finding the destination .csv file vs file creation if not found (in header message and evaluator logs)
 	 */
 	private static class TestSuite {
 		private final DataLoader loader;
@@ -136,11 +153,32 @@ public class Main {
 			Dataset firstSplit = loader.getTrainingDataset();
 			Dataset secondSplit = loader.getTestDataset();
 			ModelFactory knnFactory = params -> new KNN((int) params.get("k"));
+			
+			// Pure KNN no preprocessing
 			ArrayList<ParameterSet> grid = new ArrayList<>();
 			grid.add(new ParameterSet().put("k", 1));
 			grid.add(new ParameterSet().put("k", 3));
-			grid.add(new ParameterSet().put("k", 5));
 			Evaluator.runOriginalSplitTwoFold(firstSplit, secondSplit, "KNN_ORIGINAL_SPLIT", knnFactory, grid, logFile);
+
+			// SW+PCA variant to match the best-performing configuration found.
+			ArrayList<ParameterSet> swPcaGrid = new ArrayList<>();
+			swPcaGrid.add(new ParameterSet().put("k", 1).put("components", 48).put("train_aug", true));
+			Evaluator.runOriginalSplitTwoFold(
+					firstSplit,
+					secondSplit,
+					"KNN_ORIGINAL_SPLIT_SW_PCA",
+					knnFactory,
+					swPcaGrid,
+					logFile,
+					(train, test, params) -> {  // Data preprocessing. 
+						SlidingWindowAugmenter augmenter = new SlidingWindowAugmenter(8, 1);
+						Dataset augmentedTrain = augmenter.augment(train);
+						PcaProjector projector = new PcaProjector((int) params.get("components"));
+						projector.fit(augmentedTrain);
+						Dataset projectedTrain = projector.transform(augmentedTrain);
+						Dataset projectedTest = projector.transform(test);
+						return new Evaluator.DatasetPair(projectedTrain, projectedTest);
+					});
 		}
 
 		void runKnnQuickSweep() {
@@ -151,6 +189,7 @@ public class Main {
 					"Designed to catch regressions quickly without running the heavy suite.");
 			Dataset combined = DatasetUtils.merge(loader.getTrainingDataset(), loader.getTestDataset());
 			ModelFactory knnFactory = params -> new KNN((int) params.get("k"));
+			
 			ArrayList<ParameterSet> grid = new ArrayList<>();
 			grid.add(new ParameterSet().put("k", 1));
 			grid.add(new ParameterSet().put("k", 3));
@@ -234,9 +273,21 @@ public class Main {
 			grid.add(new ParameterSet()
 					.put("layers", 1)
 					.put("neurons", 368)
-					.put("lr", 0.13)
+					.put("lr", 0.55)
+					.put("batch", 20)
+					.put("epochs", 360));
+			grid.add(new ParameterSet()
+					.put("layers", 1)
+					.put("neurons", 352)
+					.put("lr", 0.60)
 					.put("batch", 20)
 					.put("epochs", 320));
+			grid.add(new ParameterSet()
+					.put("layers", 1)
+					.put("neurons", 352)
+					.put("lr", 0.60)
+					.put("batch", 20)
+					.put("epochs", 480));
 			Evaluator.runOriginalSplitTwoFold(firstSplit, secondSplit, "MLP_ORIGINAL_SPLIT", mlpFactory, grid, logFile);
 		}
 
@@ -258,11 +309,47 @@ public class Main {
 					42L);
 			ArrayList<ParameterSet> grid = new ArrayList<>();
 			grid.add(new ParameterSet()
+					.put("profile", "precision_c2_g050")
 					.put("C", 2.0)
+					.put("tol", 4e-4)
+					.put("maxPasses", 22)
+					.put("maxSamples", 5000)
+					.put("gamma", 0.05));
+			grid.add(new ParameterSet()
+					.put("profile", "flagship_c2_g051")
+					.put("C", 2.0)
+					.put("tol", 3e-4)
+					.put("maxPasses", 36)
+					.put("maxSamples", 4800)
+					.put("gamma", 0.051));
+			grid.add(new ParameterSet()
+					.put("profile", "balanced_c1_95_g0485")
+					.put("C", 1.95)
+					.put("tol", 3e-4)
+					.put("maxPasses", 26)
+					.put("maxSamples", 4200)
+					.put("gamma", 0.0485));
+			grid.add(new ParameterSet()
+					.put("profile", "fast_c1_8_g047")
+					.put("C", 1.8)
+					.put("tol", 5e-4)
+					.put("maxPasses", 24)
+					.put("maxSamples", 4200)
+					.put("gamma", 0.047));
+			grid.add(new ParameterSet()
+					.put("profile", "high_margin_c2_15_g0525")
+					.put("C", 2.15)
 					.put("tol", 2e-4)
-					.put("maxPasses", 30)
-					.put("maxSamples", 3000)
-					.put("gamma", 0.049));
+					.put("maxPasses", 40)
+					.put("maxSamples", 5200)
+					.put("gamma", 0.0525));
+			grid.add(new ParameterSet()
+					.put("profile", "extreme_c2_2_g056")
+					.put("C", 2.2)
+					.put("tol", 1.5e-4)
+					.put("maxPasses", 90)
+					.put("maxSamples", 7000)
+					.put("gamma", 0.056));
 			Evaluator.runOriginalSplitTwoFold(firstSplit, secondSplit, "SVM_ORIGINAL_SPLIT", svmFactory, grid, logFile);
 		}
 
@@ -274,9 +361,69 @@ public class Main {
 					"Two folds: train on dataset1/test on dataset2, then swap.");
 			Dataset firstSplit = loader.getTrainingDataset();
 			Dataset secondSplit = loader.getTestDataset();
-			ModelFactory rfFactory = params -> new RandomForest();
+			ModelFactory rfFactory = params -> new RandomForest(
+					(int) params.get("trees"),
+					(int) params.get("depth"),
+					(int) params.get("min_split"),
+					(double) params.get("feature_ratio"),
+					((Number) params.get("seed")).longValue());
 			ArrayList<ParameterSet> grid = new ArrayList<>();
-			grid.add(new ParameterSet().put("config", "default"));
+			grid.add(new ParameterSet()
+					.put("profile", "baseline_balanced")
+					.put("trees", 75)
+					.put("depth", 16)
+					.put("min_split", 4)
+					.put("feature_ratio", 0.35)
+					.put("seed", 42L));
+			grid.add(new ParameterSet()
+					.put("profile", "fast_shallow")
+					.put("trees", 40)
+					.put("depth", 12)
+					.put("min_split", 3)
+					.put("feature_ratio", 0.25)
+					.put("seed", 1337L));
+			grid.add(new ParameterSet()
+					.put("profile", "high_capacity")
+					.put("trees", 120)
+					.put("depth", 18)
+					.put("min_split", 2)
+					.put("feature_ratio", 0.50)
+					.put("seed", 9001L));
+			grid.add(new ParameterSet()
+					.put("profile", "burst_depth")
+					.put("trees", 150)
+					.put("depth", 22)
+					.put("min_split", 2)
+					.put("feature_ratio", 0.45)
+					.put("seed", 7L));
+			grid.add(new ParameterSet()
+					.put("profile", "wide_votes")
+					.put("trees", 220)
+					.put("depth", 18)
+					.put("min_split", 2)
+					.put("feature_ratio", 0.60)
+					.put("seed", 2025L));
+			grid.add(new ParameterSet()
+					.put("profile", "micro_ensemble")
+					.put("trees", 30)
+					.put("depth", 10)
+					.put("min_split", 5)
+					.put("feature_ratio", 0.20)
+					.put("seed", 111L));
+			grid.add(new ParameterSet()
+					.put("profile", "aggressive_features")
+					.put("trees", 90)
+					.put("depth", 14)
+					.put("min_split", 3)
+					.put("feature_ratio", 0.55)
+					.put("seed", 314L));
+			grid.add(new ParameterSet()
+					.put("profile", "ultra_shallow")
+					.put("trees", 60)
+					.put("depth", 8)
+					.put("min_split", 6)
+					.put("feature_ratio", 0.30)
+					.put("seed", 2718L));
 			Evaluator.runOriginalSplitTwoFold(firstSplit, secondSplit, "RF_ORIGINAL_SPLIT", rfFactory, grid, logFile);
 		}
 

@@ -1,14 +1,37 @@
+/*
+ * Dense multi-layer perceptron tailored for MNIST 8x8 digits. Supports configurable hidden layer
+ * counts, neuron widths, learning rate, batch size, and epochs. Implements manual forward/backward
+ * propagation with sigmoid hidden units and softmax outputs plus detailed metric tracking so sweeps
+ * can study convergence behaviour over time.
+ */
 package digit_classification.models;
 
 import java.util.ArrayList;
+
+
+// TODO: check code for hardcoded vaues and move to constants
 
 import digit_classification.Classifier;
 import digit_classification.data.Dataset;
 
 /**
- * A fully connected neural network with sigmoid hidden units and a softmax output.
+ * 		▗▖  ▗▖▗▖   ▗▄▄▖ 
+ *		▐▛▚▞▜▌▐▌   ▐▌ ▐▌
+ *		▐▌  ▐▌▐▌   ▐▛▀▘ 
+ *		▐▌  ▐▌▐▙▄▄▖▐▌   
+ *
+ * 
+ * A neural network with sigmoid hidden layers, a softmax output
+ * and flexible batch size allowing full-batch, mini-batch or stochastic gradient descent.
  */
 public class MLP implements Classifier {
+	
+	// Constants
+	final int ALL_LAYERS_COUNT;                     // hidden layers + output + input
+	final int OUTPUT_LAYER_PARAMETER_COUNT = 10;    // output layer size - 10 MNIST digits 0-9
+	final int OUTPUT_LAYER_INDEX;                   // hidden layer count + 1
+	
+	
 	// Training / validation data that already contains the bias column.
 	private double[][] trainingFeaturesWithBias;
 	private double[][] trainingLabelsOneHot;
@@ -38,17 +61,14 @@ public class MLP implements Classifier {
 	private ArrayList<Double> totalRunTimeSeconds;
 	private ArrayList<ArrayList<Double>> metricGroups;
 
-	/**
-	 * Builds a single-hidden-layer MLP with a default configuration.
-	 */
-	public MLP(int hiddenLayerCount, int neuronsPerHiddenLayer) {
-		this(hiddenLayerCount, neuronsPerHiddenLayer, 1.0, 20, 200);
-	}
 
 	/**
 	 * Builds an MLP with explicit hyperparameters.
 	 */
 	public MLP(int hiddenLayerCount, int neuronsPerHiddenLayer, double learningRate, int trainingBatchSize, int epochCount) {
+		this.ALL_LAYERS_COUNT = hiddenLayerCount + 2;
+		this.OUTPUT_LAYER_INDEX = hiddenLayerCount + 1;
+		
 		this.hiddenLayerCount = hiddenLayerCount;
 		this.neuronsPerHiddenLayer = neuronsPerHiddenLayer;
 		this.learningRate = learningRate;
@@ -86,14 +106,14 @@ public class MLP implements Classifier {
 			this.trainingFeaturesWithBias = addBiasColumn(rawTrainingFeatures);   // append bias unit to inputs
 			this.trainingLabelsOneHot = oneHotEncode(trainingDataset.labels);     // convert labels to one-hot vectors
 
-			this.layerSizes = new int[hiddenLayerCount + 2];                      // hidden layers + output + input
+			this.layerSizes = new int[ALL_LAYERS_COUNT];
 			layerSizes[0] = this.trainingFeaturesWithBias[0].length;
 			for (int hiddenLayerIndex = 1; hiddenLayerIndex <= hiddenLayerCount; hiddenLayerIndex++) {
 				layerSizes[hiddenLayerIndex] = neuronsPerHiddenLayer;
 			}
-			layerSizes[hiddenLayerCount + 1] = 10;                                // output layer size - MNIST digits 0-9
+			layerSizes[hiddenLayerCount + 1] = OUTPUT_LAYER_PARAMETER_COUNT;
 
-			layerActivations = new double[hiddenLayerCount + 2][][];
+			layerActivations = new double[ALL_LAYERS_COUNT][][];
 			initWeights();
 		}
 
@@ -139,7 +159,6 @@ public class MLP implements Classifier {
 			// Update the parameters through backpropagation.
 			backProp(batchLabels);
 		}
-
 		return new double[] { accumulatedLoss / totalBatches, accumulatedAccuracy / totalBatches }; // [0]=avg loss, [1]=avg acc
 	}
 
@@ -225,7 +244,7 @@ public class MLP implements Classifier {
 		for (int layerIndex = 0; layerIndex < layerSizes.length - 1; layerIndex++) {
 			int currentLayerWidth = layerSizes[layerIndex];
 			int nextLayerWidth = layerSizes[layerIndex + 1];
-			double initializationLimit = Math.sqrt(6.0 / (currentLayerWidth + nextLayerWidth));
+			double initializationLimit = Math.sqrt(6.0 / (currentLayerWidth + nextLayerWidth));   // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! NO 6
 			double[][] layerWeights = new double[currentLayerWidth][nextLayerWidth];
 			for (int sourceNeuronIndex = 0; sourceNeuronIndex < currentLayerWidth; sourceNeuronIndex++) {
 				for (int targetNeuronIndex = 0; targetNeuronIndex < nextLayerWidth; targetNeuronIndex++) {
@@ -266,7 +285,7 @@ public class MLP implements Classifier {
 	 * Sigmoid activation for a scalar.
 	 */
 	private double sigmoid(double value) {
-		return 1.0 / (1.0 + Math.exp(-value));
+		return 1.0 / (1.0 + Math.exp(-value));     // !!!!!!!!!!!! hard value
 	}
 
 	/**

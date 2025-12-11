@@ -1,13 +1,19 @@
-/*
- * Memory-based classifier that keeps the full training set in RAM and performs k-nearest-neighbor
- * lookups per query. Tunable distance metric (Euclidean vs Manhattan) and neighbor count. Designed
- * primarily as a baseline and for verifying augmentation experiments (sliding window, etc.).
- */
+
 package digit_classification.models;
 
 import digit_classification.Classifier;
 import digit_classification.data.Dataset;
 
+/*
+ *			▗▖ ▗▖▗▖  ▗▖▗▖  ▗▖
+ *			▐▌▗▞▘▐▛▚▖▐▌▐▛▚▖▐▌
+ *			▐▛▚▖ ▐▌ ▝▜▌▐▌ ▝▜▌
+ *			▐▌ ▐▌▐▌  ▐▌▐▌  ▐▌
+ *
+ * Memory-based classifier that keeps the full training set in RAM and performs k-nearest-neighbor
+ * lookups per query. Tunable distance metric (Euclidean vs Manhattan) and neighbor count. Designed
+ * primarily as a baseline and for verifying augmentation experiments (sliding window, etc.).
+ */
 public class KNN implements Classifier {
 
 	private static final int DEFAULT_NEIGHBOR_COUNT = 3;
