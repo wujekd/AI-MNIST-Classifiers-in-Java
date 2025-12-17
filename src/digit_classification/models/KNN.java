@@ -1,4 +1,3 @@
-
 package digit_classification.models;
 
 import digit_classification.Classifier;
@@ -10,9 +9,9 @@ import digit_classification.data.Dataset;
  *			▐▛▚▖ ▐▌ ▝▜▌▐▌ ▝▜▌
  *			▐▌ ▐▌▐▌  ▐▌▐▌  ▐▌
  *
- * Memory-based classifier that keeps the full training set in RAM and performs k-nearest-neighbor
- * lookups per query. Tunable distance metric (Euclidean vs Manhattan) and neighbor count. Designed
- * primarily as a baseline and for verifying augmentation experiments (sliding window, etc.).
+ *	Simple and effective! Classifies based on dominating class among k closest datapoints.
+ *	Calculated the distance with Euclidean distance (beats Manhattan).
+ *
  */
 public class KNN implements Classifier {
 
@@ -20,7 +19,7 @@ public class KNN implements Classifier {
 	private static final int MINIMUM_NEIGHBOR_COUNT = 1;
 	private static final double NANOSECONDS_PER_SECOND = 1_000_000_000.0;
 	private static final int ONE_HUNDRED_PERCENT = 100;
-	private static final int PROGRESS_PERCENT_INCREMENT = 1;
+	private static final int PROGRESS_PERCENT_INCREMENT = 1; // For progress logging
 	private static final int DIGIT_LABEL_COUNT = 10;
 	private static final double ZERO_DURATION_SECONDS = 0.0;
 	
@@ -39,14 +38,24 @@ public class KNN implements Classifier {
 		this(DEFAULT_NEIGHBOR_COUNT, DistanceMetric.EUCLIDEAN);
 	}
 
+	/**
+	 * @param k number of nearest neighbors to consider for voting
+	 */
 	public KNN(int k) {
 		this(k, DistanceMetric.EUCLIDEAN);
 	}
 
+	/**
+	 * @param metric distance metric to use (EUCLIDEAN or MANHATTAN)
+	 */
 	public KNN(DistanceMetric metric) {
 		this(DEFAULT_NEIGHBOR_COUNT, metric);
 	}
 
+	/**
+	 * @param k number of nearest neighbors to consider for voting
+	 * @param metric distance metric to use (EUCLIDEAN or MANHATTAN)
+	 */
 	public KNN(int k, DistanceMetric metric) {
 		this.kNeighbors = Math.max(MINIMUM_NEIGHBOR_COUNT, k);
 		this.distanceMetric = metric;

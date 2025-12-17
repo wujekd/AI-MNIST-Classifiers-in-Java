@@ -1,27 +1,20 @@
-/*
- * Deterministic sliding-window augmenter that pads flattened square inputs, extracts every
- * possible window of the original resolution, and returns a larger {@link Dataset}. Enables
- * translation augmentation without touching classifier implementations.
- */
 package digit_classification.preprocessing;
 
 import java.util.ArrayList;
 
 import digit_classification.data.Dataset;
 
-/**
- * Utility that pads each flattened square image, extracts all sliding windows of the original
- * resolution, and returns a new {@link Dataset} that contains the augmented samples. Produces
- * ((2*padding)+1)^2 shifted variants per original sample, preserving the labels.
- *
- * This allows the existing KNN implementation to benefit from the sliding-window idea without
- * requiring any code changes inside the classifier itself, and keeps augmentation logic centralized.
+/*
+ * Deterministic sliding-window augmenter that pads flattened square inputs, extracts every
+ * possible window of the original resolution, and returns a larger {@link Dataset}. Enables
+ * translation augmentation without touching classifier implementations.
  */
 public final class SlidingWindowAugmenter {
 
-	private final int imageWidth;
-	private final int imageHeight;
-	private final int padding;
+	// Image dimensions
+	private final int imageWidth;   // Width of original flattened images (e.g., 8 for 8x8 MNIST)
+	private final int imageHeight;  // Height of original flattened images
+	private final int padding;      // Zero-padding applied to each edge before sliding
 
 	/**
 	 * @param imageWidth width of the original flattened images (e.g., 8 for 8x8)
@@ -77,6 +70,9 @@ public final class SlidingWindowAugmenter {
 		return new Dataset(dataArr, labelArr);
 	}
 
+	/**
+	 * Ensures the flattened sample length matches the configured image dimensions.
+	 */
 	private void validateSampleLength(int length) {
 		if (length != imageWidth * imageHeight) {
 			throw new IllegalArgumentException(
@@ -85,6 +81,9 @@ public final class SlidingWindowAugmenter {
 		}
 	}
 
+	/**
+	 * Pads a flat sample with zeros on all sides to enable window extraction at shifted positions.
+	 */
 	private double[][] padSample(double[] flatSample) {
 		double[][] padded = new double[imageHeight + padding * 2][imageWidth + padding * 2];
 		for (int row = 0; row < imageHeight; row++) {
@@ -96,6 +95,9 @@ public final class SlidingWindowAugmenter {
 		return padded;
 	}
 
+	/**
+	 * Extracts a window of original image size from the padded image at the given offset.
+	 */
 	private double[] extractWindow(double[][] padded, int rowShift, int colShift) {
 		double[] window = new double[imageWidth * imageHeight];
 		int idx = 0;

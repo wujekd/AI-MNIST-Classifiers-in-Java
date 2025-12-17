@@ -1,7 +1,5 @@
 package digit_classification.preprocessing;
 
-import java.util.Arrays;
-
 import digit_classification.data.Dataset;
 
 /**
@@ -12,13 +10,16 @@ import digit_classification.data.Dataset;
  */
 public final class PcaProjector {
 
-	private final int targetDimensions;
-	private final boolean whiten;
-	private double[] meanVector;
-	private double[][] components;
-	private double[] eigenValues;
-	private int originalDimension;
-	private boolean fitted;
+	// Configuration
+	private final int targetDimensions;  // Number of principal components to retain
+	private final boolean whiten;        // Whether to scale projections by eigenvalue variance
+
+	// Learned projection basis
+	private double[] meanVector;         // Per-feature means subtracted during projection
+	private double[][] components;       // Principal component vectors (eigenvectors)
+	private double[] eigenValues;        // Variance explained by each component
+	private int originalDimension;       // Input dimensionality the projector was fitted on
+	private boolean fitted;              // True once fit() has been called
 
 	public PcaProjector(int targetDimensions) {
 		this(targetDimensions, false);
@@ -62,25 +63,25 @@ public final class PcaProjector {
 	}
 
 	private void fit(double[][] data) {
-		int samples = data.length;
-		int dimension = data[0].length;
-		if (samples < 2) {
+		int sampleCount = data.length;
+		int featureDimension = data[0].length;
+		if (sampleCount < 2) {
 			throw new IllegalArgumentException("PCA requires at least two samples.");
 		}
-		originalDimension = dimension;
-		meanVector = new double[dimension];
-		for (int i = 0; i < samples; i++) {
-			double[] row = data[i];
-			if (row == null || row.length != dimension) {
+		originalDimension = featureDimension;
+		meanVector = new double[featureDimension];
+		for (int sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++) {
+			double[] row = data[sampleIndex];
+			if (row == null || row.length != featureDimension) {
 				throw new IllegalArgumentException("All samples must share the same dimensionality.");
 			}
-			for (int j = 0; j < dimension; j++) {
-				meanVector[j] += row[j];
+			for (int dimensionIndex = 0; dimensionIndex < featureDimension; dimensionIndex++) {
+				meanVector[dimensionIndex] += row[dimensionIndex];
 			}
 		}
-		double invSampleCount = 1.0 / samples;
-		for (int j = 0; j < dimension; j++) {
-			meanVector[j] *= invSampleCount;
+		double invSampleCount = 1.0 / sampleCount;
+		for (int dimensionIndex = 0; dimensionIndex < featureDimension; dimensionIndex++) {
+			meanVector[dimensionIndex] *= invSampleCount;
 		}
 
 		double[][] covariance = computeCovariance(data, meanVector);
@@ -88,90 +89,101 @@ public final class PcaProjector {
 		fitted = true;
 	}
 
+	/**
+	 * Computes the sample covariance matrix from mean-centered data.
+	 */
 	private double[][] computeCovariance(double[][] data, double[] mean) {
-		int samples = data.length;
-		int dimension = mean.length;
-		double[][] cov = new double[dimension][dimension];
-		for (int s = 0; s < samples; s++) {
-			double[] centered = new double[dimension];
-			for (int j = 0; j < dimension; j++) {
-				centered[j] = data[s][j] - mean[j];
+		int sampleCount = data.length;
+		int featureDimension = mean.length;
+		double[][] covarianceMatrix = new double[featureDimension][featureDimension];
+		for (int sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++) {
+			double[] centeredSample = new double[featureDimension];
+			for (int dimensionIndex = 0; dimensionIndex < featureDimension; dimensionIndex++) {
+				centeredSample[dimensionIndex] = data[sampleIndex][dimensionIndex] - mean[dimensionIndex];
 			}
-			for (int i = 0; i < dimension; i++) {
-				double ci = centered[i];
-				for (int j = i; j < dimension; j++) {
-					cov[i][j] += ci * centered[j];
+			for (int rowIndex = 0; rowIndex < featureDimension; rowIndex++) {
+				double centeredRowValue = centeredSample[rowIndex];
+				for (int columnIndex = rowIndex; columnIndex < featureDimension; columnIndex++) {
+					covarianceMatrix[rowIndex][columnIndex] += centeredRowValue * centeredSample[columnIndex];
 				}
 			}
 		}
-		double scale = 1.0 / (samples - 1);
-		for (int i = 0; i < dimension; i++) {
-			for (int j = i; j < dimension; j++) {
-				cov[i][j] *= scale;
-				if (i != j) {
-					cov[j][i] = cov[i][j];
+		double scale = 1.0 / (sampleCount - 1);
+		for (int rowIndex = 0; rowIndex < featureDimension; rowIndex++) {
+			for (int columnIndex = rowIndex; columnIndex < featureDimension; columnIndex++) {
+				covarianceMatrix[rowIndex][columnIndex] *= scale;
+				if (rowIndex != columnIndex) {
+					covarianceMatrix[columnIndex][rowIndex] = covarianceMatrix[rowIndex][columnIndex];
 				}
 			}
 		}
-		return cov;
+		return covarianceMatrix;
 	}
 
+	/**
+	 * Extracts the top-k eigenvectors from the covariance matrix using power iteration.
+	 */
 	private void computeComponents(double[][] covariance) {
-		int dimension = covariance.length;
-		int compsToCompute = Math.min(targetDimensions, dimension);
-		double[][] working = copyMatrix(covariance);
-		double[][] derivedComponents = new double[compsToCompute][dimension];
-		double[] derivedEigenValues = new double[compsToCompute];
-		int actualComponents = 0;
-		// Deterministic seeding lets sweeps remain reproducible.
-		double[] seed = new double[dimension];
-		Arrays.fill(seed, 1.0 / Math.sqrt(dimension));
-		for (int comp = 0; comp < compsToCompute; comp++) {
-			double[] eigenVector = powerIteration(working, seed, 1000, 1e-9);
-			double eigenValue = dot(eigenVector, multiply(working, eigenVector));
+		int covarianceDimension = covariance.length;
+		int componentsToCompute = Math.min(targetDimensions, covarianceDimension);
+		double[][] workingMatrix = copyMatrix(covariance);
+		double[][] derivedComponents = new double[componentsToCompute][covarianceDimension];
+		double[] derivedEigenValues = new double[componentsToCompute];
+		int actualComponentCount = 0;
+		double[] seedVector = new double[covarianceDimension];
+		fillArray(seedVector, 1.0 / Math.sqrt(covarianceDimension));
+		for (int componentIndex = 0; componentIndex < componentsToCompute; componentIndex++) {
+			double[] eigenVector = powerIteration(workingMatrix, seedVector, 1000, 1e-9);
+			double eigenValue = dot(eigenVector, multiply(workingMatrix, eigenVector));
 			if (Math.abs(eigenValue) < 1e-12) {
 				break;
 			}
-			derivedComponents[actualComponents++] = eigenVector;
-			derivedEigenValues[actualComponents - 1] = eigenValue;
-			deflate(working, eigenVector, eigenValue);
+			derivedComponents[actualComponentCount++] = eigenVector;
+			derivedEigenValues[actualComponentCount - 1] = eigenValue;
+			deflate(workingMatrix, eigenVector, eigenValue);
 		}
-		components = Arrays.copyOf(derivedComponents, actualComponents);
-		eigenValues = Arrays.copyOf(derivedEigenValues, actualComponents);
+		components = copyComponentRows(derivedComponents, actualComponentCount);
+		eigenValues = copyArray(derivedEigenValues, actualComponentCount);
 	}
 
+	/**
+	 * Iteratively finds the dominant eigenvector of a matrix using power iteration.
+	 */
 	private double[] powerIteration(double[][] matrix, double[] initial, int maxIterations, double tolerance) {
-		int dimension = initial.length;
-		double[] vector = Arrays.copyOf(initial, dimension);
-		normalize(vector);
-		double[] next = new double[dimension];
-		for (int iter = 0; iter < maxIterations; iter++) {
-			next = multiply(matrix, vector);
-			double norm = norm(next);
-			if (norm == 0.0) {
-				vector = Arrays.copyOf(next, dimension);
+		int vectorDimension = initial.length;
+		double[] currentVector = copyArray(initial, vectorDimension);
+		normalize(currentVector);
+		double[] nextVector = new double[vectorDimension];
+		for (int iterationIndex = 0; iterationIndex < maxIterations; iterationIndex++) {
+			nextVector = multiply(matrix, currentVector);
+			double vectorNorm = norm(nextVector);
+			if (vectorNorm == 0.0) {
+				currentVector = copyArray(nextVector, vectorDimension);
 				break;
 			}
-			for (int i = 0; i < dimension; i++) {
-				next[i] /= norm;
+			for (int elementIndex = 0; elementIndex < vectorDimension; elementIndex++) {
+				nextVector[elementIndex] /= vectorNorm;
 			}
-			if (distance(vector, next) < tolerance) {
-				vector = Arrays.copyOf(next, dimension);
+			if (distance(currentVector, nextVector) < tolerance) {
+				currentVector = copyArray(nextVector, vectorDimension);
 				break;
 			}
-			vector = Arrays.copyOf(next, dimension);
+			currentVector = copyArray(nextVector, vectorDimension);
 		}
-		return vector;
+		return currentVector;
 	}
 
+	/**
+	 * Removes the contribution of a found eigenvector from the matrix to find subsequent components.
+	 */
 	private void deflate(double[][] matrix, double[] eigenVector, double eigenValue) {
-		int dimension = eigenVector.length;
-		for (int i = 0; i < dimension; i++) {
-			for (int j = i; j < dimension; j++) {
-				double delta = eigenValue * eigenVector[i] * eigenVector[j];
-				matrix[i][j] -= delta;
-				if (i != j) {
-					matrix[j][i] -= delta;
+		int vectorDimension = eigenVector.length;
+		for (int rowIndex = 0; rowIndex < vectorDimension; rowIndex++) {
+			for (int columnIndex = rowIndex; columnIndex < vectorDimension; columnIndex++) {
+				double deflationDelta = eigenValue * eigenVector[rowIndex] * eigenVector[columnIndex];
+				matrix[rowIndex][columnIndex] -= deflationDelta;
+				if (rowIndex != columnIndex) {
+					matrix[columnIndex][rowIndex] -= deflationDelta;
 				}
 			}
 		}
@@ -187,81 +199,113 @@ public final class PcaProjector {
 		if (data[0].length != originalDimension) {
 			throw new IllegalArgumentException("Input dimensionality does not match fitted PCA basis.");
 		}
-		int samples = data.length;
-		int componentsCount = components.length;
-		double[][] projected = new double[samples][componentsCount];
-		for (int s = 0; s < samples; s++) {
-			double[] row = data[s];
-			for (int c = 0; c < componentsCount; c++) {
-				double projection = 0.0;
-				double[] basis = components[c];
-				for (int j = 0; j < originalDimension; j++) {
-					projection += basis[j] * (row[j] - meanVector[j]);
+		int sampleCount = data.length;
+		int componentCount = components.length;
+		double[][] projectedData = new double[sampleCount][componentCount];
+		for (int sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++) {
+			double[] sampleRow = data[sampleIndex];
+			for (int componentIndex = 0; componentIndex < componentCount; componentIndex++) {
+				double projectionValue = 0.0;
+				double[] basisVector = components[componentIndex];
+				for (int dimensionIndex = 0; dimensionIndex < originalDimension; dimensionIndex++) {
+					projectionValue += basisVector[dimensionIndex] * (sampleRow[dimensionIndex] - meanVector[dimensionIndex]);
 				}
 				if (whiten) {
-					double eigenValue = eigenValues != null && c < eigenValues.length ? eigenValues[c] : 0.0;
+					double eigenValue = eigenValues != null && componentIndex < eigenValues.length ? eigenValues[componentIndex] : 0.0;
 					if (eigenValue > 1e-12) {
-						projection /= Math.sqrt(eigenValue);
+						projectionValue /= Math.sqrt(eigenValue);
 					} else {
-						projection = 0.0;
+						projectionValue = 0.0;
 					}
 				}
-				projected[s][c] = projection;
+				projectedData[sampleIndex][componentIndex] = projectionValue;
 			}
 		}
-		return projected;
+		return projectedData;
 	}
 
 	private static double[] multiply(double[][] matrix, double[] vector) {
-		int rows = matrix.length;
-		double[] result = new double[rows];
-		for (int i = 0; i < rows; i++) {
-			double sum = 0.0;
-			double[] row = matrix[i];
-			for (int j = 0; j < row.length; j++) {
-				sum += row[j] * vector[j];
+		int rowCount = matrix.length;
+		double[] resultVector = new double[rowCount];
+		for (int rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+			double elementSum = 0.0;
+			double[] matrixRow = matrix[rowIndex];
+			for (int columnIndex = 0; columnIndex < matrixRow.length; columnIndex++) {
+				elementSum += matrixRow[columnIndex] * vector[columnIndex];
 			}
-			result[i] = sum;
+			resultVector[rowIndex] = elementSum;
 		}
-		return result;
+		return resultVector;
 	}
 
-	private static double dot(double[] a, double[] b) {
-		double sum = 0.0;
-		for (int i = 0; i < a.length; i++) {
-			sum += a[i] * b[i];
+	private static double dot(double[] vectorA, double[] vectorB) {
+		double dotProductSum = 0.0;
+		for (int elementIndex = 0; elementIndex < vectorA.length; elementIndex++) {
+			dotProductSum += vectorA[elementIndex] * vectorB[elementIndex];
 		}
-		return sum;
+		return dotProductSum;
 	}
 
 	private static double norm(double[] vector) {
 		return Math.sqrt(dot(vector, vector));
 	}
 
-	private static double distance(double[] a, double[] b) {
-		double sum = 0.0;
-		for (int i = 0; i < a.length; i++) {
-			double diff = a[i] - b[i];
-			sum += diff * diff;
+	private static double distance(double[] vectorA, double[] vectorB) {
+		double squaredDistanceSum = 0.0;
+		for (int elementIndex = 0; elementIndex < vectorA.length; elementIndex++) {
+			double difference = vectorA[elementIndex] - vectorB[elementIndex];
+			squaredDistanceSum += difference * difference;
 		}
-		return Math.sqrt(sum);
+		return Math.sqrt(squaredDistanceSum);
 	}
 
 	private static void normalize(double[] vector) {
-		double norm = norm(vector);
-		if (norm == 0.0) {
+		double vectorNorm = norm(vector);
+		if (vectorNorm == 0.0) {
 			return;
 		}
-		for (int i = 0; i < vector.length; i++) {
-			vector[i] /= norm;
+		for (int elementIndex = 0; elementIndex < vector.length; elementIndex++) {
+			vector[elementIndex] /= vectorNorm;
 		}
 	}
 
 	private static double[][] copyMatrix(double[][] matrix) {
-		double[][] copy = new double[matrix.length][matrix[0].length];
-		for (int i = 0; i < matrix.length; i++) {
-			copy[i] = Arrays.copyOf(matrix[i], matrix[i].length);
+		double[][] matrixCopy = new double[matrix.length][];
+		for (int rowIndex = 0; rowIndex < matrix.length; rowIndex++) {
+			double[] sourceRow = matrix[rowIndex];
+			double[] copiedRow = new double[sourceRow.length];
+			for (int columnIndex = 0; columnIndex < sourceRow.length; columnIndex++) {
+				copiedRow[columnIndex] = sourceRow[columnIndex];
+			}
+			matrixCopy[rowIndex] = copiedRow;
 		}
-		return copy;
+		return matrixCopy;
+	}
+
+	private static void fillArray(double[] array, double value) {
+		for (int elementIndex = 0; elementIndex < array.length; elementIndex++) {
+			array[elementIndex] = value;
+		}
+	}
+
+	private static double[] copyArray(double[] source, int length) {
+		double[] arrayCopy = new double[length];
+		for (int elementIndex = 0; elementIndex < length && elementIndex < source.length; elementIndex++) {
+			arrayCopy[elementIndex] = source[elementIndex];
+		}
+		return arrayCopy;
+	}
+
+	private static double[][] copyComponentRows(double[][] source, int rowCount) {
+		double[][] componentSubset = new double[rowCount][];
+		for (int rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+			double[] sourceRow = source[rowIndex];
+			double[] copiedRow = new double[sourceRow.length];
+			for (int columnIndex = 0; columnIndex < sourceRow.length; columnIndex++) {
+				copiedRow[columnIndex] = sourceRow[columnIndex];
+			}
+			componentSubset[rowIndex] = copiedRow;
+		}
+		return componentSubset;
 	}
 }

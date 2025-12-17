@@ -1,20 +1,11 @@
-/*
- * Dense multi-layer perceptron tailored for MNIST 8x8 digits. Supports configurable hidden layer
- * counts, neuron widths, learning rate, batch size, and epochs. Implements manual forward/backward
- * propagation with sigmoid hidden units and softmax outputs plus detailed metric tracking so sweeps
- * can study convergence behaviour over time.
- */
 package digit_classification.models;
 
 import java.util.ArrayList;
 
-
-// TODO: check code for hardcoded vaues and move to constants
-
 import digit_classification.Classifier;
 import digit_classification.data.Dataset;
 
-/**
+/*
  * 		▗▖  ▗▖▗▖   ▗▄▄▖ 
  *		▐▛▚▞▜▌▐▌   ▐▌ ▐▌
  *		▐▌  ▐▌▐▌   ▐▛▀▘ 
@@ -64,6 +55,11 @@ public class MLP implements Classifier {
 
 	/**
 	 * Builds an MLP with explicit hyperparameters.
+	 * @param hiddenLayerCount number of hidden layers in the network
+	 * @param neuronsPerHiddenLayer number of neurons in each hidden layer
+	 * @param learningRate step size for gradient descent weight updates
+	 * @param trainingBatchSize number of samples per mini-batch
+	 * @param epochCount number of complete passes through the training data
 	 */
 	public MLP(int hiddenLayerCount, int neuronsPerHiddenLayer, double learningRate, int trainingBatchSize, int epochCount) {
 		this.ALL_LAYERS_COUNT = hiddenLayerCount + 2;

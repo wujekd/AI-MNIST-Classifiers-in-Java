@@ -5,28 +5,44 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Scanner;
 
+import digit_classification.Main;
+
+/*
+ * 		▗▄▄▄   ▗▄▖▗▄▄▄▖▗▄▖     ▗▖    ▗▄▖  ▗▄▖ ▗▄▄▄  ▗▄▄▄▖▗▄▄▖ 
+ *		▐▌  █ ▐▌ ▐▌ █ ▐▌ ▐▌    ▐▌   ▐▌ ▐▌▐▌ ▐▌▐▌  █ ▐▌   ▐▌ ▐▌
+ *		▐▌  █ ▐▛▀▜▌ █ ▐▛▀▜▌    ▐▌   ▐▌ ▐▌▐▛▀▜▌▐▌  █ ▐▛▀▀▘▐▛▀▚▖
+ *		▐▙▄▄▀ ▐▌ ▐▌ █ ▐▌ ▐▌    ▐▙▄▄▖▝▚▄▞▘▐▌ ▐▌▐▙▄▄▀ ▐▙▄▄▖▐▌ ▐▌
+ * 
+ * Loads the MNIST CSV splits into immutable Dataset objects.
+ * 
+ */
 public class DataLoader {
-	private Dataset trainingDataset;
-	private Dataset testDataset;
-	final String filePath1 = "datasets/dataSet1.csv";
-	final String filePath2 = "datasets/dataSet2.csv";
+
+	// Loaded datasets
+	private Dataset trainingDataset;  // First dataset loaded from DATASET_1_PATH
+	private Dataset testDataset;      // Second dataset loaded from DATASET_2_PATH
 	
 	public DataLoader() {
-		this.trainingDataset = loadDataset(filePath1);
-		this.testDataset = loadDataset(filePath2);
+		this.trainingDataset = loadDataset(Main.DATASET_1_PATH);
+		this.testDataset = loadDataset(Main.DATASET_2_PATH);
 	}
 	
+	/**
+	 * Parses a CSV file into a Dataset with feature vectors and labels.
+	 * Each row contains comma-separated pixel values followed by the digit label.
+	 */
 	private Dataset loadDataset(String path) {
 		try (Scanner scanner = new Scanner(new File(path))){
 			
 			ArrayList<double[]> dataList = new ArrayList<>();
 			ArrayList<Integer> indexesList = new ArrayList<>();
+			// Parse each CSV row into a dense double[] pixel vector and save the trailing label.
 			while (scanner.hasNextLine()) {
 				String line = scanner.nextLine();
 				String[] parts = line.split(",");
 				double[] row = new double[parts.length -1];
-				for (int i=0; i < row.length -1; i++) {
-					row[i] = Integer.parseInt(parts[i].trim());
+				for (int value=0; value < row.length -1; value++) {
+					row[value] = Integer.parseInt(parts[value].trim());
 				}
 				int index = Integer.parseInt(parts[parts.length - 1].trim());
 				dataList.add(row);
@@ -40,15 +56,15 @@ public class DataLoader {
 			
 			return new Dataset(data, indexes);
 			
-		} catch (IOException e) {
-			throw new RuntimeException("Failed to load: " + path, e);
+		} catch (IOException error) {
+			throw new RuntimeException("Failed to load: " + path, error);
 		}
 	}
 	
+	// Data getters
 	public Dataset getTrainingDataset() {
 		return trainingDataset;
 	}
-	
 	public Dataset getTestDataset() {
 		return testDataset;
 	}

@@ -6,10 +6,16 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
 
+/**
+ * Logging utility consumed by every sweep/test.
+ */
 public final class ExperimentLogger {
 
 	private ExperimentLogger() {}
 
+	/**
+	 * Prints a formatted result line to the console for human monitoring.
+	 */
 	public static void logConsole(String modelName, ParameterSet params, String foldLabel, double accuracy, double durationSeconds) {
 		System.out.printf("%s %s accuracy=%.4f time=%.2fs params=%s%n",
 				modelName,
@@ -19,6 +25,9 @@ public final class ExperimentLogger {
 				paramsToString(params));
 	}
 
+	/**
+	 * Appends a result row to the specified CSV file, creating it with headers if needed.
+	 */
 	public static void logCsv(String fileName, String modelName, ParameterSet params, String foldLabel, double accuracy, double durationSeconds) {
 		Path path = Path.of(fileName);
 		try {
@@ -39,14 +48,19 @@ public final class ExperimentLogger {
 		}
 	}
 
+	/**
+	 * Converts a ParameterSet to a human-readable key=value string.
+	 */
 	private static String paramsToString(ParameterSet params) {
-		StringBuilder builder = new StringBuilder();
-		for (int i = 0; i < params.size(); i++) {
-			if (i > 0) builder.append(", ");
-			builder.append(params.keyAt(i))
+		StringBuilder paramStringBuilder = new StringBuilder();
+		for (int paramIndex = 0; paramIndex < params.size(); paramIndex++) {
+			if (paramIndex > 0) {
+				paramStringBuilder.append(", ");
+			}
+			paramStringBuilder.append(params.keyAt(paramIndex))
 					.append("=")
-					.append(params.valueAt(i));
+					.append(params.valueAt(paramIndex));
 		}
-		return builder.toString();
+		return paramStringBuilder.toString();
 	}
 }

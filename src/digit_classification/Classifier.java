@@ -2,17 +2,17 @@ package digit_classification;
 
 import digit_classification.data.Dataset;
 
+/*
+ * Core classifier contract shared by every MNIST model implementation in this workspace.
+ */
 public interface Classifier {
-	// train / load data
 	void fit(Dataset trainingSet);
-	// evaluate a single digit
 	int predictOne(double[] digitArray);
-	// evaluate a Dataset
 	default int[] predictAll(double[][] dataOnly) {
-		int[] results = new int[dataOnly.length];
-		for (int i = 0; i < dataOnly.length; i ++) {
-			results[i] = predictOne(dataOnly[i]);
+		int[] predictions = new int[dataOnly.length];
+		for (int sampleIndex = 0; sampleIndex < dataOnly.length; sampleIndex++) {
+			predictions[sampleIndex] = predictOne(dataOnly[sampleIndex]);
 		}
-		return results;
+		return predictions;
 	}
-} 
+}

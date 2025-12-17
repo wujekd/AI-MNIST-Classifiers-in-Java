@@ -1,14 +1,14 @@
 package digit_classification.data;
 
-// Single source of truth! Keeps data and and labels together. Nice and clear.
+/*
+ *  Single source of truth! Keeps data and and labels together. 
+ */
 public class Dataset {
 
-	public final double[][] data;
-	public final int[] labels;
+	public final double[][] data;   // 2D array of feature vectors (samples × features)
+	public final int[] labels;      // Ground truth class labels aligned with data rows
 	
 	public Dataset(double[][] data, int[] labels) {
-		
-		// TODO check if data and labels have equal length!
 		this.data = data;
 		this.labels = labels;
 	}
@@ -16,21 +16,21 @@ public class Dataset {
 	
 	@Override
     public String toString() {
-        StringBuilder sb = new StringBuilder();
-        sb.append("Dataset preview (5 rows of ").append(labels.length).append("):\n");
-        int rowsToShow = Math.min(5, data.length); // show max 5 rows
-        for (int i = 0; i < rowsToShow; i++) {
-            sb.append(i).append(": ");
-            sb.append('[');
-            for (int j = 0; j < data[i].length; j++) {
-                if (j > 0) {
-                    sb.append(", ");
+        StringBuilder previewBuilder = new StringBuilder();
+        previewBuilder.append("Dataset preview (5 rows of ").append(labels.length).append("):\n");
+        int rowsToShow = Math.min(5, data.length);
+        for (int rowIndex = 0; rowIndex < rowsToShow; rowIndex++) {
+            previewBuilder.append(rowIndex).append(": ");
+            previewBuilder.append('[');
+            for (int featureIndex = 0; featureIndex < data[rowIndex].length; featureIndex++) {
+                if (featureIndex > 0) {
+                    previewBuilder.append(", ");
                 }
-                sb.append(data[i][j]);
+                previewBuilder.append(data[rowIndex][featureIndex]);
             }
-            sb.append(']');
-            sb.append(" -> label: ").append(labels[i]).append("\n");
+            previewBuilder.append(']');
+            previewBuilder.append(" -> label: ").append(labels[rowIndex]).append("\n");
         }
-        return sb.toString();
+        return previewBuilder.toString();
     }
 }
